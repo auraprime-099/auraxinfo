@@ -13,6 +13,7 @@ import csv
 import urllib.request
 import urllib.parse
 import base64
+import threading
 from functools import wraps
 from datetime import datetime, timedelta
 
@@ -48,6 +49,8 @@ MONGO_URI = os.environ.get(
 
 _mongo_last_push = 0
 _mongo_client_inst = None
+_mongo_sync_lock = threading.Lock()
+_mongo_sync_running = False
 
 def get_mongo_fs():
     global _mongo_client_inst
@@ -61,7 +64,9 @@ def get_mongo_fs():
             _mongo_client_inst = MongoClient(
                 MONGO_URI,
                 tlsCAFile=certifi.where(),
-                serverSelectionTimeoutMS=8000
+                serverSelectionTimeoutMS=5000,
+                connectTimeoutMS=5000,
+                socketTimeoutMS=15000,
             )
         return gridfs.GridFS(_mongo_client_inst.get_database("osint_hub"))
     except Exception as e:
@@ -69,19 +74,28 @@ def get_mongo_fs():
         return None
 
 def sync_from_mongo():
+    # Keep existing persistent volume database intact if already present
+    if os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0:
+        return True
     try:
         fs = get_mongo_fs()
+        tmp_path = f"{DB_PATH}.{os.getpid()}.tmp"
         if fs and fs.exists({"filename": "osint_hub.db"}):
             fout = fs.get_last_version("osint_hub.db")
-            with open(DB_PATH, "wb") as f:
+            with open(tmp_path, "wb") as f:
                 f.write(fout.read())
+            if not (os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0):
+                os.replace(tmp_path, DB_PATH)
+            elif os.path.exists(tmp_path):
+                os.remove(tmp_path)
             print("[MONGO SYNC] Successfully loaded osint_hub.db from MongoDB Atlas", flush=True)
             return True
-        elif os.path.exists(seed_db):
+        elif os.path.exists(seed_db) and os.path.abspath(seed_db) != os.path.abspath(DB_PATH):
             with open(seed_db, "rb") as f:
                 data = f.read()
-            with open(DB_PATH, "wb") as f:
+            with open(tmp_path, "wb") as f:
                 f.write(data)
+            os.replace(tmp_path, DB_PATH)
             if fs:
                 fs.put(data, filename="osint_hub.db")
                 print("[MONGO SYNC] Uploaded seed osint_hub.db to MongoDB Atlas", flush=True)
@@ -93,35 +107,52 @@ def sync_from_mongo():
 def checkpoint_db():
     try:
         if os.path.exists(DB_PATH):
-            conn = sqlite3.connect(DB_PATH)
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn = sqlite3.connect(DB_PATH, timeout=5.0)
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
             conn.close()
     except Exception:
         pass
 
-def sync_to_mongo(force=False):
-    global _mongo_last_push
-    now = time.time()
-    if not force and (now - _mongo_last_push < 3):
-        return
+def _sync_to_mongo_worker():
+    global _mongo_last_push, _mongo_sync_running
     try:
-        if not os.path.exists(DB_PATH):
+        if not _mongo_sync_lock.acquire(blocking=False):
             return
-        checkpoint_db()
-        fs = get_mongo_fs()
-        if not fs:
-            return
-        with open(DB_PATH, "rb") as f:
-            data = f.read()
-        for old in fs.find({"filename": "osint_hub.db"}):
-            try:
-                fs.delete(old._id)
-            except Exception:
-                pass
-        fs.put(data, filename="osint_hub.db")
-        _mongo_last_push = now
+        try:
+            if not os.path.exists(DB_PATH):
+                return
+            checkpoint_db()
+            fs = get_mongo_fs()
+            if not fs:
+                return
+            with open(DB_PATH, "rb") as f:
+                data = f.read()
+            new_id = fs.put(data, filename="osint_hub.db")
+            for old in fs.find({"filename": "osint_hub.db"}):
+                if old._id != new_id:
+                    try:
+                        fs.delete(old._id)
+                    except Exception:
+                        pass
+            _mongo_last_push = time.time()
+        finally:
+            _mongo_sync_lock.release()
     except Exception as e:
         print("[MONGO SYNC TO ERROR]", e, flush=True)
+    finally:
+        _mongo_sync_running = False
+
+def sync_to_mongo(force=False):
+    """Trigger non-blocking background sync to MongoDB Atlas so HTTP requests never hang."""
+    global _mongo_sync_running
+    now = time.time()
+    cooldown = 5 if force else 60
+    if now - _mongo_last_push < cooldown:
+        return
+    if _mongo_sync_running:
+        return
+    _mongo_sync_running = True
+    threading.Thread(target=_sync_to_mongo_worker, daemon=True).start()
 
 # Seed DB from Mongo or local
 seed_db = os.path.join(BASE_DIR, "data", "osint_hub.db")
@@ -132,8 +163,9 @@ app.secret_key = os.environ.get("SECRET_KEY", "aura-osint-hub-permanent-super-se
 
 # ----------------------------------------------------------------------- db
 def db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=15000")
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")   # fast commits (WAL ke saath safe)
     return conn
@@ -3243,7 +3275,7 @@ def _mongo_auto_sync(response):
 
 # -------------------------------------------------------------------- boot
 init_db()
-sync_to_mongo(force=True)
+sync_to_mongo(force=False)
 
 if __name__ == "__main__":
     print(f"AURA OSINT HUB -> http://127.0.0.1:{PORT}   (login: /admin/login)", flush=True)
