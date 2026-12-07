@@ -835,8 +835,155 @@ def scrape_ig_profile(term):
     }), dt, None
 
 _IG_APP_ID = "936619743392459"  # instagram web app id (public, web_profile_info ke liye)
-_SX_DEAD_UNTIL = 0.0            # sahilxher key-expired hua to yaha tak skip
+_SX_DEAD_UNTIL = 0.0            # sahilxher dead/expired hua to yaha tak skip
 _IG_COOL_UNTIL = 0.0            # IG rate-limit hua to itni der tak IG ko chhedna band
+
+def _clean_ig_username(term):
+    """Normalize @handle or instagram.com/<user> URL into lowercase IG username."""
+    s = (term or "").strip()
+    m = re.search(r"(?:instagram\.com|instagr\.am)/([A-Za-z0-9._]{1,30})", s, re.I)
+    if m:
+        s = m.group(1)
+    s = s.strip().lstrip("@").strip("/").split("?")[0].lower()
+    if not re.fullmatch(r"[a-z0-9._]{1,30}", s) or set(s) == {"."}:
+        return None
+    return s
+
+def _b64_ig_url(val):
+    """Decode Storynavigation base64-encoded Instagram CDN URL safely."""
+    if not val or not isinstance(val, str):
+        return ""
+    v = val.strip()
+    if v.startswith(("http://", "https://")):
+        return v
+    try:
+        dec = base64.b64decode(v + "=" * (-len(v) % 4)).decode("utf-8", "ignore").strip()
+        return dec if dec.startswith(("http://", "https://")) else ""
+    except Exception:
+        return ""
+
+def storynav_ig_profile(user, timeout=22):
+    """Primary keyless IG lookup via storynavigation.com (works from Railway without IG 429)."""
+    from urllib.error import HTTPError
+    url = "https://storynavigation.com/mystorysaver-data/get-user-profile"
+    body = json.dumps({"userName": user}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "User-Agent": _IG_UA,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Referer": "https://storynavigation.com/user/" + urllib.parse.quote(user, ""),
+    })
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            d = json.loads(resp.read().decode("utf-8", "replace"))
+    except HTTPError as e:
+        return None, round((time.time() - t0) * 1000, 1), f"storynav HTTP {e.code}"
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"storynav error: {str(e)[:80]}"
+    dt = round((time.time() - t0) * 1000, 1)
+    if not isinstance(d, dict):
+        return None, dt, "storynav invalid response"
+    ai = d.get("accountInfo")
+    if d.get("found") is False or not isinstance(ai, dict) or not ai.get("username"):
+        return None, dt, "profile not found"
+    pic = _b64_ig_url(ai.get("profilePicUrl"))
+    posts = []
+    for p in (d.get("posts") or [])[:6]:
+        if not isinstance(p, dict):
+            continue
+        posts.append({
+            "id": str(p.get("id", "")),
+            "type": p.get("type") or ("video" if p.get("isVideo") else "image"),
+            "image": _b64_ig_url(p.get("thumbnailUrl")),
+            "video_url": _b64_ig_url(p.get("videoUrl")),
+            "caption": (p.get("caption") or "")[:120],
+            "likes": p.get("likesCount"),
+            "comments": p.get("commentsCount"),
+            "created_at": p.get("createdTime") or "",
+        })
+    uname = (ai.get("username") or user).strip()
+    followers = int(ai.get("followedByCount") or 0)
+    following = int(ai.get("followsCount") or 0)
+    media_cnt = int(ai.get("mediaCount") or 0)
+    return {
+        "pk": str(ai.get("id", "")),
+        "user_id": str(ai.get("id", "")),
+        "username": uname,
+        "full_name": (ai.get("fullName") or "").strip(),
+        "biography": ai.get("biography") or "",
+        "follower_count": followers,
+        "following_count": following,
+        "media_count": media_cnt,
+        "followers": followers,
+        "following": following,
+        "posts_count": media_cnt,
+        "is_private": bool(d.get("isPrivate") or ai.get("isPrivate")),
+        "is_verified": False,
+        "profile_pic_url": pic,
+        "hd_profile_pic_url": pic,
+        "bio_links": [],
+        "posts": posts,
+        "fetched_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "leakdata": [{"name": "Instagram"}],
+    }, dt, None
+
+def dumpor_ig_profile(user, timeout=2.5):
+    """Dumpor cached SSR profile parser (provides full_name & is_verified when cached)."""
+    import html as _html_lib
+    url = "https://dumpor.io/v/" + urllib.parse.quote(user, "")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": _IG_UA,
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+    })
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"dumpor error: {str(e)[:80]}"
+    dt = round((time.time() - t0) * 1000, 1)
+    if "jump_relation_panel" not in raw:
+        return None, dt, "dumpor profile unavailable"
+    m_main = re.search(r'<main id="profile-main"[^>]*>(.*?)</main>', raw, re.S)
+    m_txt = m_main.group(1) if m_main else raw
+    is_verified = "<span>Verified</span>" in m_txt
+    m_fn = re.search(r'<div class="space-y-1 text-sm">\s*<p[^>]*>(.*?)</p>\s*<p[^>]*>(.*?)</p>', m_txt, re.S)
+    fn = _html_lib.unescape(re.sub(r"<[^>]+>", "", m_fn.group(1))).strip() if m_fn else ""
+    bio = _html_lib.unescape(re.sub(r"<[^>]+>", "", m_fn.group(2))).strip() if m_fn else ""
+    m_pic = re.search(r'<img\s+src="(https://media\.dumpor\.io/[^"]+)"', m_txt)
+    pic = m_pic.group(1) if m_pic else ""
+    counts = {}
+    for k, v in re.findall(
+        r'<dt[^>]*>.*?<span>\s*(Posts|Followers|Following)\s*</span>.*?</dt>\s*<dd[^>]*>\s*([^<\s]+)\s*</dd>',
+        m_txt, re.S | re.I
+    ):
+        n = ig_num(v)
+        if n is not None:
+            counts[k.lower()] = n
+    posts_cnt = counts.get("posts", 0)
+    followers = counts.get("followers", 0)
+    following = counts.get("following", 0)
+    return {
+        "username": user,
+        "full_name": fn or user,
+        "biography": bio,
+        "follower_count": followers,
+        "following_count": following,
+        "media_count": posts_cnt,
+        "followers": followers,
+        "following": following,
+        "posts_count": posts_cnt,
+        "is_private": False,
+        "is_verified": is_verified,
+        "profile_pic_url": pic,
+        "hd_profile_pic_url": pic,
+        "bio_links": [],
+        "posts": [],
+        "fetched_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "leakdata": [{"name": "Instagram"}],
+    }, dt, None
 
 def ig_web_profile(term):
     """Instagram web-profile-info API (no login) -> sabse rich public payload.
@@ -922,47 +1069,70 @@ def _is_ig_ratelimit(err, payload=None):
             or "login_required" in t)
 
 def fetch_insta_with_backup(ep, term):
-    """Chain: instagram web API -> og-meta scraper -> sahilxher (last resort, key
-    expired hone pe 30 min ke liye skip). IG rate-limit pe 5 min cooldown,
-    taaki har call IG ko aur pareshan na kare."""
+    """Chain: Storynavigation API (Railway-safe) -> Dumpor cached SSR enrich/fallback ->
+    Instagram direct web API / og-meta (if not in cooldown) -> legacy sahilxher."""
     global _SX_DEAD_UNTIL, _IG_COOL_UNTIL
     t0 = time.time()
+    user = _clean_ig_username(term)
+    if not user:
+        return None, 0.0, "profile not found"
+
+    # 1) Storynavigation primary (no IG 429 on Railway)
+    payload, _, sn_err = storynav_ig_profile(user, timeout=22)
+    if payload is not None:
+        enriched = False
+        if not payload.get("full_name"):
+            dp, _, _ = dumpor_ig_profile(user, timeout=2.0)
+            if isinstance(dp, dict):
+                if dp.get("full_name") and dp["full_name"] != user:
+                    payload["full_name"] = dp["full_name"]
+                payload["is_verified"] = bool(dp.get("is_verified"))
+                enriched = True
+        if not payload.get("full_name"):
+            payload["full_name"] = payload["username"]
+        payload["data_source"] = "Storynavigation IG" + (" + Dumpor" if enriched else "")
+        return payload, round((time.time() - t0) * 1000, 1), None
+    if "not found" in (sn_err or "").lower():
+        return None, round((time.time() - t0) * 1000, 1), "profile not found"
+
+    # 2) Dumpor cached SSR fallback
+    dp, _, dp_err = dumpor_ig_profile(user, timeout=6.0)
+    if dp is not None:
+        dp["data_source"] = "Dumpor IG (fallback)"
+        return dp, round((time.time() - t0) * 1000, 1), None
+
+    # 3) Instagram direct web API + og-meta scraper (if not rate-limit cooled)
+    err = ferr = sn_err or dp_err or "instagram rate-limited (cooldown)"
     if time.time() >= _IG_COOL_UNTIL:
-        # 1) instagram direct web API
-        payload, dt, err = ig_web_profile(term)
+        payload, _, err = ig_web_profile(user)
         if payload is not None:
             payload["data_source"] = "Instagram web API (direct)"
-            return payload, dt, None
-        spent = round(time.time() - t0, 1)
-        # 2) og-meta scraper (web API 429 ho tab bhi try — alag endpoint hota hai)
-        fb, fdt, ferr = scrape_ig_profile(term)
+            return payload, round((time.time() - t0) * 1000, 1), None
+        fb, _, ferr = scrape_ig_profile(user)
         if fb is not None:
             fb["data_source"] = "Instagram og-meta (fallback)"
-            return fb, round(spent + fdt, 1), None
+            return fb, round((time.time() - t0) * 1000, 1), None
         if _is_ig_ratelimit(ferr) or _is_ig_ratelimit(err):
             _IG_COOL_UNTIL = time.time() + 300  # 5 min chup
-        spent = round(time.time() - t0, 1)
-    else:
-        spent = 0.0
-        err = ferr = "instagram rate-limited (cooldown)"
-    # 3) sahilxher sirf tab jab dead-mark na ho
+
+    # 4) Legacy upstream only when not dead-marked
     if time.time() >= _SX_DEAD_UNTIL:
-        payload, dt3, err3 = fetch_upstream(ep, term)
+        payload, _, err3 = fetch_upstream(ep, user)
         ok = payload is not None and not (isinstance(payload, dict) and not payload)
         if ok and isinstance(payload, dict) and (
                 payload.get("success") is False or payload.get("status") is False):
             ok = False
+        dt_ms = round((time.time() - t0) * 1000, 1)
         if not ok:
             txt = (err3 or "") + (json.dumps(payload, ensure_ascii=False)[:150]
                                   if isinstance(payload, dict) else "")
-            if ("403" in txt or "expired" in txt.lower()
+            if ("403" in txt or "404" in txt or "expired" in txt.lower()
                     or "key status" in txt.lower()):
                 _SX_DEAD_UNTIL = time.time() + 1800  # 30 min ke liye skip
-            # asli user-truth ye thi: IG "not found" ya ratelimit — wahi batao
-            return payload, round(spent + dt3, 1), (ferr or err3)
+            return payload, dt_ms, (sn_err or ferr or err3)
         payload["data_source"] = "sahilxher insta API"
-        return payload, round(spent + dt3, 1), None
-    return None, spent, (ferr or err or "profile not found")
+        return payload, dt_ms, None
+    return None, round((time.time() - t0) * 1000, 1), (sn_err or ferr or err or "profile not found")
 
 # ------------------------------------------------------------ snapchat info
 def snap_payload_from_html(raw, term):
@@ -2442,6 +2612,10 @@ def serve_api(slug):
         _nd = re.sub(r"\D", "", term.strip())
         if re.fullmatch(r"(91|0)?[6-9]\d{9}", _nd):
             term = _nd[-10:]
+    elif slug == "insta":
+        _iu = _clean_ig_username(term)
+        if _iu:
+            term = _iu
 
     # ---- upstream (L1 memo -> L2 db cache -> live fetch)
     ttl = cache_ttl_minutes()
