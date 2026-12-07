@@ -265,8 +265,7 @@ def init_db():
              "CODERPETRO", "term", 2),
             ("numpak", "Pakistan Number",   "🇵🇰", "http://wasifali.biz.id/public_apis/sim-info-api.php?search={term}",
              "", "", 3),
-            ("osint",  "OSINT Search",      "🔎", "https://l34k-osint.onrender.com/search?key={upstream_key}&query={term}",
-             "028d9205ebab1366bd43d8835e1f7cf9", "term", 4),
+            ("osint",  "OSINT Search",      "🔎", "", "", "term", 4),
             ("aadhr",  "Aadhaar Info",      "🆔", "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}",
              "draxion-v", "id", 6),
             ("pincode", "Pincode Search",   "📮", "https://myspeedpost.com/pincode-search?q={term}",
@@ -279,8 +278,7 @@ def init_db():
              "", "username", 10),
             ("domain",  "Domain Info",      "🔗", "https://rdap.org/domain/{term}",
              "", "domain", 11),
-            ("leak",    "Leak OSINT",       "🔍", "https://nmdllpezcocquamhgpmb.supabase.co/functions/v1/lookup?number={term}",
-             "", "number", 13),
+            ("leak",    "Leak OSINT",       "🔍", "", "", "term", 13),
         ]
         for i, (slug, name, emoji, tpl, ekey, tp, srt) in enumerate(rows):
             conn.execute(
@@ -307,6 +305,14 @@ def init_db():
         "WHERE slug='aadhr' AND url_template LIKE '%sahilxher%'",
         ("https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}", "draxion-v"),
     )
+    # migration: leak endpoint -> built-in multi-source handler (dead supabase clear)
+    conn.execute(
+        "UPDATE endpoints SET url_template='', upstream_key='', term_param='term', enabled=1 "
+        "WHERE slug='leak' AND url_template LIKE '%supabase.co%'")
+    # migration: osint endpoint -> built-in keyless multi-source OSINT handler
+    conn.execute(
+        "UPDATE endpoints SET url_template='', upstream_key='', term_param='term', enabled=1 "
+        "WHERE slug='osint' AND (url_template LIKE '%felixrdx%' OR url_template LIKE '%l34k-osint%')")
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
     # migration: ff endpoint (user khud banai Free Fire info API — Vercel pe hosted, keyless)
@@ -370,14 +376,12 @@ def init_db():
     conn.execute(
         "UPDATE endpoints SET url_template=replace(url_template, 'proxy,hosting', 'proxy,hosting,query') "
         "WHERE slug='ip' AND url_template LIKE '%hosting' AND url_template NOT LIKE '%query'")
-    # migration: leak endpoint (supabase leak-DB lookup — keyless upstream)
+    # migration: leak endpoint (keyless multi-source lookup)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='leak'").fetchone():
         conn.execute(
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            ("leak", "Leak OSINT", "🔍",
-             "https://nmdllpezcocquamhgpmb.supabase.co/functions/v1/lookup?number={term}",
-             "", "number", 13, now_iso()))
+            ("leak", "Leak OSINT", "🔍", "", "", "term", 13, now_iso()))
     # migration: aadhr endpoint (Aadhaar -> SIM records) — purane DB me bhi add ho jaye
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='aadhr'").fetchone():
         conn.execute(
@@ -1669,33 +1673,355 @@ def normalize_tg(upstream, term, is_cached=False):
 
 CAP_REC = 10  # per-dataset records response me rakhne ki limit (total count honest rehta hai)
 
-LEAK_FALLBACK_URL = "https://nmdllpezcocquamhgpmb.supabase.co/functions/v1/lookup?number="
+def _osint_get_json(url, timeout=10):
+    """Fetch JSON via shared keep-alive session; returns parsed dict or None."""
+    try:
+        r = _get_num_session().get(url, timeout=timeout)
+        if r.status_code >= 400:
+            return None
+        d = r.json()
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+def _breach_xposedornot(email, timeout=9):
+    """XposedOrNot free breach analytics for an email."""
+    d = _osint_get_json(
+        "https://api.xposedornot.com/v1/breach-analytics?email=" + urllib.parse.quote(email),
+        timeout=timeout,
+    )
+    if d is None:
+        return None
+    eb = d.get("ExposedBreaches")
+    bd = eb.get("breaches_details") if isinstance(eb, dict) else []
+    if not isinstance(bd, list):
+        bd = []
+    recs = []
+    for item in bd[:CAP_REC]:
+        if not isinstance(item, dict):
+            continue
+        recs.append({
+            "breach": item.get("breach"),
+            "domain": item.get("domain"),
+            "industry": item.get("industry"),
+            "xposed_date": item.get("xposed_date"),
+            "xposed_records": item.get("xposed_records"),
+            "xposed_data": item.get("xposed_data"),
+        })
+    metrics = d.get("BreachMetrics") if isinstance(d.get("BreachMetrics"), dict) else {}
+    risk_list = metrics.get("risk") if isinstance(metrics.get("risk"), list) else []
+    risk = risk_list[0] if risk_list and isinstance(risk_list[0], dict) else {}
+    return {
+        "title": "XposedOrNot Breaches",
+        "description": "Public data breach occurrences & risk telemetry",
+        "count": len(bd),
+        "risk": risk,
+        "records": recs,
+        **({"note": f"pehle {CAP_REC} breaches dikhaye (total {len(bd)} mila)"} if len(bd) > CAP_REC else {}),
+    }
+
+def _breach_leakcheck(query, timeout=9):
+    """LeakCheck public breach index (email / username)."""
+    d = _osint_get_json(
+        "https://leakcheck.io/api/public?check=" + urllib.parse.quote(query),
+        timeout=timeout,
+    )
+    if d is None:
+        return None
+    if d.get("success") is False:
+        return {
+            "title": "LeakCheck Public DB",
+            "description": "Credential & exposed field index",
+            "count": 0,
+            "fields": [],
+            "records": [],
+        }
+    cnt = int(d.get("found") or 0)
+    srcs = d.get("sources") if isinstance(d.get("sources"), list) else []
+    fields = d.get("fields") if isinstance(d.get("fields"), list) else []
+    return {
+        "title": "LeakCheck Public DB",
+        "description": "Credential & exposed field index",
+        "count": cnt,
+        "fields": fields[:15],
+        "records": srcs[:CAP_REC],
+        **({"note": f"pehle {CAP_REC} sources dikhaye (total {len(srcs)} sources, {cnt} entries)"} if len(srcs) > CAP_REC else {}),
+    }
+
+def _breach_hudsonrock(kind, query, timeout=9):
+    """HudsonRock Cavalier free infostealer lookup (email or username)."""
+    ep_name = "search-by-email?email=" if kind == "email" else "search-by-username?username="
+    d = _osint_get_json(
+        "https://cavalier.hudsonrock.com/api/json/v2/osint-tools/" + ep_name + urllib.parse.quote(query),
+        timeout=timeout,
+    )
+    if d is None:
+        return None
+    stealers = d.get("stealers") if isinstance(d.get("stealers"), list) else []
+    recs = []
+    for st in stealers[:CAP_REC]:
+        if not isinstance(st, dict):
+            continue
+        recs.append({
+            "date_compromised": st.get("date_compromised"),
+            "computer_name": st.get("computer_name"),
+            "operating_system": st.get("operating_system"),
+            "antiviruses": st.get("antiviruses"),
+            "ip": st.get("ip"),
+            "corporate_services": st.get("total_corporate_services"),
+            "user_services": st.get("total_user_services"),
+        })
+    return {
+        "title": "HudsonRock Infostealers",
+        "description": "Info-stealer infection telemetry",
+        "count": len(stealers),
+        "corporate_services": int(d.get("total_corporate_services") or 0),
+        "user_services": int(d.get("total_user_services") or 0),
+        "records": recs,
+        **({"note": f"pehle {CAP_REC} records dikhaye (total {len(stealers)} mila)"} if len(stealers) > CAP_REC else {}),
+    }
+
+def _racksuwn_osint(query, timeout=11):
+    """racksuwn multi-purpose OSINT/mobile DB helper."""
+    d = _osint_get_json(
+        "https://racksuwn.vercel.app/search/key-aura/any?q=" + urllib.parse.quote(query),
+        timeout=timeout,
+    )
+    if d is None:
+        return None
+    out = normalize_num(d, query)
+    recs = out.get("records") or []
+    return {
+        "title": "Telecom & Identity DB",
+        "description": "Primary subscriber & linked records",
+        "count": len(recs),
+        "records": recs[:CAP_REC],
+        **({"note": f"pehle {CAP_REC} records dikhaye (total {len(recs)} mila)"} if len(recs) > CAP_REC else {}),
+    }
+
+def _vtrosint_osint(t10, timeout=12):
+    """vtrosint mobile DB helper (strips upstream branding)."""
+    d = _osint_get_json(
+        "https://vtrosint.dpdns.org/info?num=" + urllib.parse.quote(t10) + "&key=draxion-v",
+        timeout=timeout,
+    )
+    if d is None:
+        return None
+    out = normalize_aadhr(d, t10)
+    recs = out.get("records") or []
+    return {
+        "title": "Secondary IndData DB",
+        "description": "Cross-referenced telecom & Aadhaar records",
+        "count": len(recs),
+        "records": recs[:CAP_REC],
+        **({"note": f"pehle {CAP_REC} records dikhaye (total {len(recs)} mila)"} if len(recs) > CAP_REC else {}),
+    }
 
 def leak_fallback_direct(term10):
-    """num/osint jaise keyed upstream fail hone pe keyless leak-DB se seedha poochho.
+    """num/osint backup jab primary upstream fail ho — parallel Telecom+IndData DB try karo.
     Returns (payload|None, elapsed_ms)."""
     t0 = time.time()
-    try:
-        req = urllib.request.Request(
-            LEAK_FALLBACK_URL + urllib.parse.quote(term10),
-            headers={"User-Agent": "Mozilla/5.0 (AuraOSINT-Hub/1.0)",
-                     "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw_up = json.loads(resp.read().decode("utf-8", "replace"))
-    except Exception:
-        return None, 0.0
-    out = normalize_leak(raw_up, term10)
-    if not isinstance(out, dict) or out.get("total", 0) <= 0:
-        return None, round((time.time() - t0) * 1000, 1)
-    out["fallback"] = "primary upstream down — keyless leak-DB fallback"
-    return out, round((time.time() - t0) * 1000, 1)
+    p, dt, err = leak_lookup(term10)
+    if not isinstance(p, dict) or p.get("total", 0) <= 0:
+        return None, dt
+    p["fallback"] = "primary upstream down — multi-source leak-DB fallback"
+    return p, dt
+
+def leak_lookup(term):
+    """Keyless parallel Leak OSINT (Indian mobile number OR email)."""
+    from concurrent.futures import ThreadPoolExecutor
+    s = (term or "").strip()
+    t0 = time.time()
+    if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
+        email = s.lower()
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            fx = ex.submit(_breach_xposedornot, email)
+            fl = ex.submit(_breach_leakcheck, email)
+            fh = ex.submit(_breach_hudsonrock, "email", email)
+            rx, rl, rh = fx.result(), fl.result(), fh.result()
+        dt = round((time.time() - t0) * 1000, 1)
+        if rx is None and rl is None and rh is None:
+            return None, dt, "leak upstream unavailable"
+        sources = {}
+        total = 0
+        for k, v in (("xposedornot", rx), ("leakcheck", rl), ("hudsonrock", rh)):
+            if isinstance(v, dict):
+                sources[k] = v
+                total += int(v.get("count") or 0)
+        return {"query": email, "total": total, "sources": sources, "cached": False}, dt, None
+
+    digits = re.sub(r"\D", "", s)
+    if not re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
+        return None, 0.0, "invalid phone number format"
+    t10 = digits[-10:]
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fr = ex.submit(_racksuwn_osint, t10)
+        fv = ex.submit(_vtrosint_osint, t10)
+        fl = ex.submit(_breach_leakcheck, "91" + t10)
+        rr, rv, rl = fr.result(), fv.result(), fl.result()
+    dt = round((time.time() - t0) * 1000, 1)
+    if rr is None and rv is None and rl is None:
+        return None, dt, "leak upstream unavailable"
+    sources = {}
+    total = 0
+    for k, v in (("telecom_db", rr), ("inddata_db", rv), ("breach_db", rl)):
+        if isinstance(v, dict) and (v.get("count") or k != "breach_db"):
+            sources[k] = v
+            total += int(v.get("count") or 0)
+    return {"query": t10, "total": total, "sources": sources, "cached": False}, dt, None
+
+def osint_lookup(term):
+    """Multi-type parallel OSINT lookup (email, phone, aadhaar, domain, ip, username) — zero daily quota."""
+    from concurrent.futures import ThreadPoolExecutor
+    s = (term or "").strip()
+    t0 = time.time()
+    if not s or len(s) < 2:
+        return None, 0.0, "invalid osint query"
+
+    # 1) Email OSINT
+    if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
+        email = s.lower()
+        dom = email.split("@", 1)[1]
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            fx = ex.submit(_breach_xposedornot, email)
+            fl = ex.submit(_breach_leakcheck, email)
+            fh = ex.submit(_breach_hudsonrock, "email", email)
+            fm = ex.submit(_doh_answer, dom, "MX")
+            rx, rl, rh = fx.result(), fl.result(), fh.result()
+            mx_res = fm.result()
+        dt = round((time.time() - t0) * 1000, 1)
+        if rx is None and rl is None and rh is None:
+            return None, dt, "osint breach upstreams unavailable"
+        sources = {}
+        total = 0
+        for k, v in (("xposedornot", rx), ("leakcheck", rl), ("hudsonrock", rh)):
+            if isinstance(v, dict):
+                sources[k] = v
+                total += int(v.get("count") or 0)
+        risk = (rx or {}).get("risk") or {}
+        return {
+            "query": email,
+            "type": "email",
+            "total": total,
+            "status": "exposed" if total > 0 else "clean (no public breaches/stealers found)",
+            "risk_score": risk.get("risk_score", 0),
+            "risk_label": risk.get("risk_label", "Low" if total == 0 else "Elevated"),
+            "stealer_exposed": bool((rh or {}).get("count")),
+            "mx_records": mx_res[0] if isinstance(mx_res, tuple) and mx_res[0] else [],
+            "sources": sources,
+            "cached": False,
+        }, dt, None
+
+    digits = re.sub(r"\D", "", s)
+    # 2) Indian mobile OSINT (check before 12-digit Aadhaar because 91XXXXXXXXXX is 12 digits)
+    if re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
+        t10 = digits[-10:]
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            fr = ex.submit(_racksuwn_osint, t10)
+            fv = ex.submit(_vtrosint_osint, t10)
+            fu = ex.submit(upi_lookup, t10)
+            rr, rv = fr.result(), fv.result()
+            ru, _, _ = fu.result()
+        dt = round((time.time() - t0) * 1000, 1)
+        if rr is None and rv is None and ru is None:
+            return None, dt, "osint phone upstreams unavailable"
+        sources = {}
+        total = 0
+        ids, emails = [], []
+        for k, v in (("telecom_db", rr), ("inddata_db", rv)):
+            if isinstance(v, dict):
+                sources[k] = v
+                total += int(v.get("count") or 0)
+                for r in v.get("records") or []:
+                    if r.get("id") and r["id"] not in ids:
+                        ids.append(r["id"])
+                    if r.get("email") and r["email"] not in emails:
+                        emails.append(r["email"])
+        if isinstance(ru, dict):
+            vp = ru.get("vpas") or ([] if not ru.get("vpa") else [{"vpa": ru.get("vpa"), "name": ru.get("name")}])
+            sources["upi_osint"] = {
+                "title": "UPI Linked Handles",
+                "count": len(vp),
+                "records": vp[:CAP_REC],
+            }
+            total += len(vp)
+        return {
+            "query": t10,
+            "type": "phone",
+            "total": total,
+            "aadhaar_ids": ids,
+            "emails": emails,
+            "sources": sources,
+            "cached": False,
+        }, dt, None
+
+    # 3) 12-digit Aadhaar OSINT
+    if re.fullmatch(r"\d{12}", digits):
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            fa = ex.submit(aadhr_lookup, {"url_template": "", "upstream_key": "", "term_param": "id"}, digits)
+            fr = ex.submit(_racksuwn_osint, digits)
+            ra, _, _ = fa.result()
+            rr = fr.result()
+        dt = round((time.time() - t0) * 1000, 1)
+        if ra is None and rr is None:
+            return None, dt, "osint aadhaar upstreams unavailable"
+        sources = {}
+        total = 0
+        if isinstance(ra, dict):
+            recs = ra.get("records") or []
+            sources["aadhaar_db"] = {"title": "Aadhaar IndData DB", "count": len(recs), "records": recs[:CAP_REC]}
+            total += len(recs)
+        if isinstance(rr, dict):
+            sources["telecom_db"] = rr
+            total += int(rr.get("count") or 0)
+        return {"query": digits, "type": "aadhaar", "total": total, "sources": sources, "cached": False}, dt, None
+
+    # 4) IP / Domain OSINT
+    if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", s):
+        d = _osint_get_json("http://ip-api.com/json/" + urllib.parse.quote(s), timeout=10)
+        dt = round((time.time() - t0) * 1000, 1)
+        if not d:
+            return None, dt, "osint ip lookup failed"
+        return {"query": s, "type": "ip", "total": 1 if d.get("status") == "success" else 0, "data": d, "cached": False}, dt, None
+    if "." in s and " " not in s and not s.startswith("@"):
+        return domain_lookup(s)
+
+    # 5) Username OSINT
+    u = s.lstrip("@")
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fh = ex.submit(_breach_hudsonrock, "username", u)
+        fl = ex.submit(_breach_leakcheck, u)
+        fi = ex.submit(storynav_ig_profile, u.lower(), 6)
+        rh, rl = fh.result(), fl.result()
+        ri, _, _ = fi.result()
+    dt = round((time.time() - t0) * 1000, 1)
+    sources = {}
+    total = 0
+    for k, v in (("hudsonrock", rh), ("leakcheck", rl)):
+        if isinstance(v, dict):
+            sources[k] = v
+            total += int(v.get("count") or 0)
+    if isinstance(ri, dict):
+        sources["instagram"] = {
+            "title": "Instagram Public Profile",
+            "count": 1,
+            "profile": {
+                "username": ri.get("username"),
+                "follower_count": ri.get("follower_count"),
+                "following_count": ri.get("following_count"),
+                "media_count": ri.get("media_count"),
+                "is_private": ri.get("is_private"),
+                "biography": ri.get("biography"),
+            },
+        }
+        total += 1
+    return {"query": u, "type": "username", "total": total, "sources": sources, "cached": False}, dt, None
 
 def normalize_leak(upstream, term):
-    """leak upstream (supabase lookup) -> clean style:
-    {query, total, sources:{chain/icmr/rj:{title, description, count, records(capped)}}}"""
+    """leak upstream helper -> clean {query, total, sources, cached} style."""
     r = upstream if isinstance(upstream, dict) else None
     if isinstance(r, dict) and isinstance(r.get("result"), dict):
-        r = r["result"]  # naya supabase lookup double-wrap karta hai (Ankit wrapper ke andar Owner_004)
+        r = r["result"]
         if isinstance(r, dict) and isinstance(r.get("result"), dict):
             r = r["result"]
     sources, total = {}, 0
@@ -2718,6 +3044,14 @@ def serve_api(slug):
         _ad = re.sub(r"\D", "", term.strip())
         if re.fullmatch(r"\d{12}", _ad):
             term = _ad
+    elif slug in ("leak", "osint"):
+        _s = term.strip()
+        if "@" in _s:
+            term = _s.lower()
+        else:
+            _ld = re.sub(r"\D", "", _s)
+            if re.fullmatch(r"(91|0)?[6-9]\d{9}", _ld):
+                term = _ld[-10:]
     elif slug == "insta":
         _iu = _clean_ig_username(term)
         if _iu:
@@ -2744,6 +3078,14 @@ def serve_api(slug):
         payload, dt, err = num_lookup(ep, term)
     elif slug == "aadhr":
         payload, dt, err = aadhr_lookup(ep, term)
+    elif slug in ("leak", "osint"):
+        _s = term.strip()
+        if "@" in _s:
+            term = _s.lower()
+        else:
+            _ld = re.sub(r"\D", "", _s)
+            if re.fullmatch(r"(91|0)?[6-9]\d{9}", _ld):
+                term = _ld[-10:]
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -2751,15 +3093,9 @@ def serve_api(slug):
         # hamara apna multi-source domain OSINT (RDAP + DNS + IP + HTTP, parallel)
         payload, dt, err = domain_lookup(term)
     elif slug == "leak":
-        # supabase leak-DB lookup (keyless) — Indian mobile number validate karke 10-digit bhejo
-        t10 = re.sub(r"\D", "", term.strip())
-        if not re.fullmatch(r"(91|0)?[6-9]\d{9}", t10):
-            payload, dt, err = None, 0.0, "invalid phone number format"
-        else:
-            term = t10[-10:]
-            payload, dt, err = fetch_upstream(ep, term)
-            if isinstance(payload, dict):
-                payload = normalize_leak(payload, term)
+        payload, dt, err = leak_lookup(term)
+    elif slug == "osint":
+        payload, dt, err = osint_lookup(term)
     elif slug == "upi":
         # Airtel paydigi unauth UPI verify — VPA ya mobile-number sweep (14 PSP handles)
         payload, dt, err = upi_lookup(term)
@@ -2856,8 +3192,12 @@ def serve_api(slug):
                                   "use 12-digit Aadhaar number, e.g. 123456789012")
             return json_out(env, code)
         if slug == "leak" and "invalid" in (err or "").lower():
-            env, code = api_error(key_row, slug, 400, "Invalid phone number",
-                                  "use Indian mobile number, e.g. 9628060865")
+            env, code = api_error(key_row, slug, 400, "Invalid input",
+                                  "use Indian mobile number (e.g. 9628060865) or email")
+            return json_out(env, code)
+        if slug == "osint" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid OSINT query",
+                                  "pass phone number, email, 12-digit Aadhaar, domain, IP, or username")
             return json_out(env, code)
         if slug == "ff" and "http 404" in (err or "").lower():
             env, code = api_error(key_row, slug, 404, "Free Fire account not found",
