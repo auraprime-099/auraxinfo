@@ -267,8 +267,8 @@ def init_db():
              "", "", 3),
             ("osint",  "OSINT Search",      "🔎", "https://l34k-osint.onrender.com/search?key={upstream_key}&query={term}",
              "028d9205ebab1366bd43d8835e1f7cf9", "term", 4),
-            ("aadhr",  "Aadhaar Info",      "🆔", "https://sahilxher.madewith.me/api/aadhr?key={upstream_key}&q={term}",
-             "FELIX69", "aadhar", 6),
+            ("aadhr",  "Aadhaar Info",      "🆔", "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}",
+             "draxion-v", "id", 6),
             ("pincode", "Pincode Search",   "📮", "https://myspeedpost.com/pincode-search?q={term}",
              "", "pincode", 7),
             ("ifsc",    "IFSC Info",        "🏦", "https://ifsc.razorpay.com/{term}",
@@ -300,6 +300,12 @@ def init_db():
         "UPDATE endpoints SET url_template=?, upstream_key='', term_param='q' "
         "WHERE slug='num' AND url_template LIKE '%uersxinfo.in%'",
         ("https://racksuwn.vercel.app/search/key-aura/any?q={term}",),
+    )
+    # migration: aadhr endpoint -> vtrosint.dpdns.org
+    conn.execute(
+        "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='id' "
+        "WHERE slug='aadhr' AND url_template LIKE '%sahilxher%'",
+        ("https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}", "draxion-v"),
     )
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
@@ -378,8 +384,8 @@ def init_db():
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
             ("aadhr", "Aadhaar Info", "🆔",
-             "https://sahilxher.madewith.me/api/aadhr?key={upstream_key}&q={term}",
-             "FELIX69", "aadhar", 6, now_iso()))
+             "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}",
+             "draxion-v", "id", 6, now_iso()))
     # migration: pincode endpoint (myspeedpost Livewire page scraper) — purane DB me bhi add ho jaye
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='pincode'").fetchone():
         conn.execute(
@@ -1794,6 +1800,102 @@ def num_lookup(ep, term):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"num upstream error: {e}"
 
+def _clean_osint_address(addr):
+    """Clean '!'-delimited and '~'-duplicated OSINT address strings."""
+    if not isinstance(addr, str):
+        return None
+    s = addr.strip()
+    if not s or s == "0":
+        return None
+    if "~" in s:
+        uniq = []
+        seen_parts = set()
+        for part in s.split("~"):
+            p = part.strip()
+            k = p.lower()
+            if p and k not in seen_parts:
+                seen_parts.add(k)
+                uniq.append(p)
+        s = ", ".join(uniq)
+    s = re.sub(r"\s*!+\s*", ", ", s).strip(" ,")
+    s = re.sub(r",\s*,+", ", ", s)
+    return s or None
+
+def normalize_aadhr(upstream, term):
+    """vtrosint Aadhaar upstream -> clean AuraXInfo style {query, total, records:[...]}."""
+    if not isinstance(upstream, dict):
+        return {"query": term, "total": 0, "records": []}
+    raw_results = []
+    data = upstream.get("data")
+    if isinstance(data, list):
+        for block in data:
+            if isinstance(block, dict) and isinstance(block.get("results"), list):
+                raw_results.extend(block["results"])
+            elif isinstance(block, dict):
+                raw_results.append(block)
+    elif isinstance(upstream.get("results"), list):
+        raw_results = upstream["results"]
+    elif isinstance(upstream.get("records"), list):
+        raw_results = upstream["records"]
+
+    records = []
+    seen = set()
+    for item in raw_results:
+        if not isinstance(item, dict):
+            continue
+        mobile = str(item.get("phoneNumber") or item.get("mobile") or "").strip() or None
+        alt_raw = str(item.get("otherNumber") or item.get("alt") or "").strip() or None
+        alt = alt_raw if (alt_raw and alt_raw != mobile) else None
+        circle_parts = [str(item.get(k) or "").strip() for k in ("district", "state", "circle") if item.get(k)]
+        circle = ", ".join(dict.fromkeys(circle_parts)) or None
+        rec = {
+            "mobile": mobile,
+            "name": str(item.get("name") or "").strip() or None,
+            "fname": str(item.get("fathersName") or item.get("fname") or item.get("father_name") or "").strip() or None,
+            "address": _clean_osint_address(item.get("address")),
+            "alt": alt,
+            "circle": circle,
+            "id": str(item.get("aadharNumber") or item.get("id") or term).strip() or None,
+            "email": (str(item.get("email") or "").strip() or None) if item.get("email") else None,
+        }
+        sig = (rec["mobile"], rec["name"], rec["fname"], rec["address"], rec["alt"], rec["id"])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        records.append(rec)
+    return {"query": term, "total": len(records), "records": records}
+
+def aadhr_lookup(ep, term):
+    """Fetch Aadhaar-linked records from vtrosint and strip upstream branding."""
+    digits = re.sub(r"\D", "", str(term or "").strip())
+    if not re.fullmatch(r"\d{12}", digits):
+        return None, 0.0, "invalid aadhaar id"
+
+    tpl = (ep["url_template"] or "").strip() or "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}"
+    up_key = (ep["upstream_key"] or "").strip() or "draxion-v"
+    url = (tpl
+           .replace("{upstream_key}", urllib.parse.quote(up_key))
+           .replace("{param}", ep["term_param"] or "id")
+           .replace("{term}", urllib.parse.quote(digits)))
+    t0 = time.time()
+    try:
+        resp = _get_num_session().get(url, timeout=18)
+        dt = round((time.time() - t0) * 1000, 1)
+        try:
+            raw_json = resp.json()
+        except Exception:
+            return None, dt, f"upstream HTTP {resp.status_code}"
+        if resp.status_code == 404 or (isinstance(raw_json, dict) and raw_json.get("status") == "not_found"):
+            return {"query": digits, "total": 0, "records": []}, dt, None
+        if resp.status_code >= 400:
+            msg = raw_json.get("message") if isinstance(raw_json, dict) else ""
+            return None, dt, msg or f"upstream HTTP {resp.status_code}"
+        if isinstance(raw_json, dict) and (raw_json.get("success") is False or raw_json.get("status") in (False, "error", "service_unavailable")):
+            return None, dt, raw_json.get("message") or "upstream error"
+        return normalize_aadhr(raw_json, digits), dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"aadhr upstream error: {e}"
+
 def normalize_pak(upstream):
     """numpak upstream (sim-info-api) -> clean {count, records} style.
     Upstream ka apna developer/telegram/channel branding hata do —
@@ -2612,6 +2714,10 @@ def serve_api(slug):
         _nd = re.sub(r"\D", "", term.strip())
         if re.fullmatch(r"(91|0)?[6-9]\d{9}", _nd):
             term = _nd[-10:]
+    elif slug == "aadhr":
+        _ad = re.sub(r"\D", "", term.strip())
+        if re.fullmatch(r"\d{12}", _ad):
+            term = _ad
     elif slug == "insta":
         _iu = _clean_ig_username(term)
         if _iu:
@@ -2636,6 +2742,8 @@ def serve_api(slug):
             payload["cached"] = True
     elif slug == "num":
         payload, dt, err = num_lookup(ep, term)
+    elif slug == "aadhr":
+        payload, dt, err = aadhr_lookup(ep, term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -2743,6 +2851,10 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 400, "Invalid phone number",
                                   "use 10-digit Indian mobile number, e.g. 9628060865")
             return json_out(env, code)
+        if slug == "aadhr" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid Aadhaar ID",
+                                  "use 12-digit Aadhaar number, e.g. 123456789012")
+            return json_out(env, code)
         if slug == "leak" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid phone number",
                                   "use Indian mobile number, e.g. 9628060865")
@@ -2826,6 +2938,10 @@ def serve_api(slug):
         if slug == "num" and isinstance(payload, dict) and not payload.get("total"):
             env, code = api_error(key_row, slug, 404, "No records found",
                                   "no mobile records found for: " + term)
+            return json_out(env, code)
+        if slug == "aadhr" and isinstance(payload, dict) and not payload.get("total"):
+            env, code = api_error(key_row, slug, 404, "No Aadhaar records found",
+                                  "no records found for Aadhaar ID: " + term)
             return json_out(env, code)
         if slug == "pincode" and isinstance(payload, dict) and not payload.get("total"):
             env, code = api_error(key_row, slug, 404, "Pincode not found",
