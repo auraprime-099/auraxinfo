@@ -3078,14 +3078,6 @@ def serve_api(slug):
         payload, dt, err = num_lookup(ep, term)
     elif slug == "aadhr":
         payload, dt, err = aadhr_lookup(ep, term)
-    elif slug in ("leak", "osint"):
-        _s = term.strip()
-        if "@" in _s:
-            term = _s.lower()
-        else:
-            _ld = re.sub(r"\D", "", _s)
-            if re.fullmatch(r"(91|0)?[6-9]\d{9}", _ld):
-                term = _ld[-10:]
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
