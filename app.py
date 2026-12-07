@@ -259,8 +259,8 @@ def init_db():
     # seed endpoints
     if conn.execute("SELECT COUNT(*) c FROM endpoints").fetchone()["c"] == 0:
         rows = [
-            ("num",    "Number Info",       "📱", "http://uersxinfo.in/api?key={upstream_key}&type=mobile&term={term}",
-             "numcudt", "term", 1),
+            ("num",    "Number Info",       "📱", "https://racksuwn.vercel.app/search/key-aura/any?q={term}",
+             "", "q", 1),
             ("tg",     "TG to Number",      "📞", "https://jgvicvhgfwcfndgookul.supabase.co/functions/v1/bot-api?key={upstream_key}&tool=telegramtonumber&term={term}",
              "CODERPETRO", "term", 2),
             ("numpak", "Pakistan Number",   "🇵🇰", "http://wasifali.biz.id/public_apis/sim-info-api.php?search={term}",
@@ -295,6 +295,12 @@ def init_db():
              "https://openrouter.ai/api/v1/images",
              base64.b64decode("c2stb3ItdjEtMzA5ZGViNzdmZjI1YjcwOTkxYTEyNjJkNDViZjg2YjRjMzQ0YThmMDI4YTdjYWJiYTM4YzE2MzZkNzQ1OWRmMw==").decode(),
              "prompt", 14, now_iso()))
+    # migration: num endpoint -> racksuwn.vercel.app
+    conn.execute(
+        "UPDATE endpoints SET url_template=?, upstream_key='', term_param='q' "
+        "WHERE slug='num' AND url_template LIKE '%uersxinfo.in%'",
+        ("https://racksuwn.vercel.app/search/key-aura/any?q={term}",),
+    )
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
     # migration: ff endpoint (user khud banai Free Fire info API — Vercel pe hosted, keyless)
@@ -1535,6 +1541,89 @@ def normalize_leak(upstream, term):
         total += cnt
     return {"query": term, "total": total, "sources": sources, "cached": False}
 
+_NUM_SESSION = None
+
+def _get_num_session():
+    global _NUM_SESSION
+    if _NUM_SESSION is None:
+        import requests
+        s = requests.Session()
+        s.headers.update({
+            "User-Agent": "Mozilla/5.0 (AuraOSINT-Hub/1.0)",
+            "Accept": "application/json",
+            "Connection": "keep-alive",
+        })
+        _NUM_SESSION = s
+    return _NUM_SESSION
+
+def normalize_num(upstream, term):
+    """racksuwn/mobile upstream -> clean AuraXInfo style:
+    {query, total, records:[...]} with dedup and cleaned address."""
+    if not isinstance(upstream, dict):
+        return {"query": term, "total": 0, "records": []}
+    raw_list = upstream.get("data")
+    if not isinstance(raw_list, list):
+        raw_list = upstream.get("records") if isinstance(upstream.get("records"), list) else []
+    records = []
+    seen = set()
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        addr = item.get("address")
+        if isinstance(addr, str):
+            addr = re.sub(r"\s*!+\s*", ", ", addr).strip(" ,")
+            addr = re.sub(r",\s*,+", ", ", addr)
+        rec = {
+            "mobile": str(item.get("mobile") or "").strip() or None,
+            "name": str(item.get("name") or "").strip() or None,
+            "fname": str(item.get("fname") or item.get("father_name") or "").strip() or None,
+            "address": addr or None,
+            "alt": (str(item.get("alt") or "").strip() or None) if item.get("alt") else None,
+            "circle": str(item.get("circle") or "").strip() or None,
+            "id": str(item.get("id") or "").strip() or None,
+            "email": (str(item.get("email") or "").strip() or None) if item.get("email") else None,
+        }
+        sig = (rec["mobile"], rec["name"], rec["fname"], rec["address"], rec["circle"], rec["id"])
+        if sig in seen:
+            continue
+        seen.add(sig)
+        records.append(rec)
+    return {"query": term, "total": len(records), "records": records}
+
+def num_lookup(ep, term):
+    """Fast keep-alive lookup for Number Info."""
+    digits = re.sub(r"\D", "", str(term or "").strip())
+    if re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
+        clean_term = digits[-10:]
+    elif len(digits) >= 10:
+        clean_term = digits[-10:]
+    else:
+        return None, 0.0, "invalid phone number format"
+
+    tpl = (ep["url_template"] or "").strip() or "https://racksuwn.vercel.app/search/key-aura/any?q={term}"
+    url = (tpl
+           .replace("{upstream_key}", urllib.parse.quote(ep["upstream_key"] or ""))
+           .replace("{param}", ep["term_param"] or "q")
+           .replace("{term}", urllib.parse.quote(clean_term)))
+    t0 = time.time()
+    try:
+        resp = _get_num_session().get(url, timeout=10)
+        dt = round((time.time() - t0) * 1000, 1)
+        try:
+            raw_json = resp.json()
+        except Exception:
+            return None, dt, f"upstream HTTP {resp.status_code}"
+        if resp.status_code == 404 or (isinstance(raw_json, dict) and raw_json.get("status") == "not_found"):
+            return {"query": clean_term, "total": 0, "records": []}, dt, None
+        if resp.status_code >= 400:
+            msg = raw_json.get("message") if isinstance(raw_json, dict) else ""
+            return None, dt, msg or f"upstream HTTP {resp.status_code}"
+        if isinstance(raw_json, dict) and (raw_json.get("success") is False or raw_json.get("status") in (False, "error", "service_unavailable")):
+            return None, dt, raw_json.get("message") or "upstream error"
+        return normalize_num(raw_json, clean_term), dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"num upstream error: {e}"
+
 def normalize_pak(upstream):
     """numpak upstream (sim-info-api) -> clean {count, records} style.
     Upstream ka apna developer/telegram/channel branding hata do —
@@ -2349,6 +2438,11 @@ def serve_api(slug):
                                   f"per_min={key_row['per_min_limit']}")
             return json_out(env, code)
 
+    if slug == "num":
+        _nd = re.sub(r"\D", "", term.strip())
+        if re.fullmatch(r"(91|0)?[6-9]\d{9}", _nd):
+            term = _nd[-10:]
+
     # ---- upstream (L1 memo -> L2 db cache -> live fetch)
     ttl = cache_ttl_minutes()
     ck = slug + "|" + term
@@ -2366,6 +2460,8 @@ def serve_api(slug):
         if slug == "tg" and isinstance(payload, dict):
             payload = dict(payload)
             payload["cached"] = True
+    elif slug == "num":
+        payload, dt, err = num_lookup(ep, term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -2469,6 +2565,10 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 404, "Snapchat user not found",
                                   "no Snapchat profile found for: " + term)
             return json_out(env, code)
+        if slug == "num" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid phone number",
+                                  "use 10-digit Indian mobile number, e.g. 9628060865")
+            return json_out(env, code)
         if slug == "leak" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid phone number",
                                   "use Indian mobile number, e.g. 9628060865")
@@ -2540,7 +2640,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
@@ -2549,6 +2649,10 @@ def serve_api(slug):
             t1 = time.time()
             payload = enrich_ifsc(payload, term)
             dt = round(dt + (time.time() - t1) * 1000, 1)
+        if slug == "num" and isinstance(payload, dict) and not payload.get("total"):
+            env, code = api_error(key_row, slug, 404, "No records found",
+                                  "no mobile records found for: " + term)
+            return json_out(env, code)
         if slug == "pincode" and isinstance(payload, dict) and not payload.get("total"):
             env, code = api_error(key_row, slug, 404, "Pincode not found",
                                   "no post offices found for: " + term)
