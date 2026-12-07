@@ -872,16 +872,17 @@ def _b64_ig_url(val):
     except Exception:
         return ""
 
-def storynav_ig_profile(user, timeout=22):
-    """Primary keyless IG lookup via storynavigation.com (works from Railway without IG 429)."""
+def storynav_ig_profile(user, timeout=20, base_url="https://storynavigation.com"):
+    """Keyless IG lookup via storynavigation/mystorysaver (supports public + private profiles)."""
     from urllib.error import HTTPError
-    url = "https://storynavigation.com/mystorysaver-data/get-user-profile"
+    base = base_url.rstrip("/")
+    url = base + "/mystorysaver-data/get-user-profile"
     body = json.dumps({"userName": user}).encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "User-Agent": _IG_UA,
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "Referer": "https://storynavigation.com/user/" + urllib.parse.quote(user, ""),
+        "Referer": base + "/user/" + urllib.parse.quote(user, ""),
     })
     t0 = time.time()
     try:
@@ -985,7 +986,7 @@ def dumpor_ig_profile(user, timeout=2.5):
         "followers": followers,
         "following": following,
         "posts_count": posts_cnt,
-        "is_private": False,
+        "is_private": bool(re.search(r"account is private|>\s*Private\s*<", m_txt, re.I)),
         "is_verified": is_verified,
         "profile_pic_url": pic,
         "hd_profile_pic_url": pic,
@@ -1087,23 +1088,28 @@ def fetch_insta_with_backup(ep, term):
     if not user:
         return None, 0.0, "profile not found"
 
-    # 1) Storynavigation primary (no IG 429 on Railway)
-    payload, _, sn_err = storynav_ig_profile(user, timeout=22)
-    if payload is not None:
-        enriched = False
-        if not payload.get("full_name"):
-            dp, _, _ = dumpor_ig_profile(user, timeout=2.0)
-            if isinstance(dp, dict):
-                if dp.get("full_name") and dp["full_name"] != user:
-                    payload["full_name"] = dp["full_name"]
-                payload["is_verified"] = bool(dp.get("is_verified"))
-                enriched = True
-        if not payload.get("full_name"):
-            payload["full_name"] = payload["username"]
-        payload["data_source"] = "Storynavigation IG" + (" + Dumpor" if enriched else "")
-        return payload, round((time.time() - t0) * 1000, 1), None
-    if "not found" in (sn_err or "").lower():
-        return None, round((time.time() - t0) * 1000, 1), "profile not found"
+    # 1) Storynavigation + Mystorysaver mirrors (work for both public & private IG on Railway)
+    sn_err = ""
+    for src_label, base_url, to_sec in (
+        ("Storynavigation IG", "https://storynavigation.com", 20),
+        ("Mystorysaver IG", "https://mystorysaver.com", 16),
+    ):
+        payload, _, sn_err = storynav_ig_profile(user, timeout=to_sec, base_url=base_url)
+        if payload is not None:
+            enriched = False
+            if not payload.get("full_name"):
+                dp, _, _ = dumpor_ig_profile(user, timeout=2.0)
+                if isinstance(dp, dict):
+                    if dp.get("full_name") and dp["full_name"] != user:
+                        payload["full_name"] = dp["full_name"]
+                    payload["is_verified"] = bool(dp.get("is_verified"))
+                    enriched = True
+            if not payload.get("full_name"):
+                payload["full_name"] = payload["username"]
+            payload["data_source"] = src_label + (" + Dumpor" if enriched else "")
+            return payload, round((time.time() - t0) * 1000, 1), None
+        if "not found" in (sn_err or "").lower():
+            return None, round((time.time() - t0) * 1000, 1), "profile not found"
 
     # 2) Dumpor cached SSR fallback
     dp, _, dp_err = dumpor_ig_profile(user, timeout=6.0)
