@@ -1837,15 +1837,16 @@ def _deeposint_leak_fetch(ep, query, timeout=18):
     global _LEAK_DEEP_COOL_UNTIL
     if time.time() < _LEAK_DEEP_COOL_UNTIL:
         return None, "deeposint cooldown"
-    tpl = ((ep or {}).get("url_template") or "").strip() or (
+    ep_d = dict(ep) if ep is not None else {}
+    tpl = (ep_d.get("url_template") or "").strip() or (
         "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}"
     )
-    up_key = ((ep or {}).get("upstream_key") or "").strip() or "6cdcad0e509e678f96bc260a897e2da9"
+    up_key = (ep_d.get("upstream_key") or "").strip() or "6cdcad0e509e678f96bc260a897e2da9"
     if "deeposint" not in tpl and "{upstream_key}" not in tpl:
         tpl = "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}"
     url = (tpl
            .replace("{upstream_key}", urllib.parse.quote(up_key))
-           .replace("{param}", (ep or {}).get("term_param") or "query")
+           .replace("{param}", ep_d.get("term_param") or "query")
            .replace("{term}", urllib.parse.quote(query)))
     try:
         resp = _get_num_session().get(url, timeout=timeout)
