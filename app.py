@@ -278,7 +278,8 @@ def init_db():
              "", "username", 10),
             ("domain",  "Domain Info",      "🔗", "https://rdap.org/domain/{term}",
              "", "domain", 11),
-            ("leak",    "Leak OSINT",       "🔍", "", "", "term", 13),
+            ("leak",    "Leak OSINT",       "🔍", "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}",
+             "6cdcad0e509e678f96bc260a897e2da9", "query", 13),
         ]
         for i, (slug, name, emoji, tpl, ekey, tp, srt) in enumerate(rows):
             conn.execute(
@@ -305,10 +306,14 @@ def init_db():
         "WHERE slug='aadhr' AND url_template LIKE '%sahilxher%'",
         ("https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}", "draxion-v"),
     )
-    # migration: leak endpoint -> built-in multi-source handler (dead supabase clear)
+    # migration: leak endpoint -> deeposint primary (with built-in keyless fallback)
     conn.execute(
-        "UPDATE endpoints SET url_template='', upstream_key='', term_param='term', enabled=1 "
-        "WHERE slug='leak' AND url_template LIKE '%supabase.co%'")
+        "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='query', enabled=1 "
+        "WHERE slug='leak' AND (url_template='' OR url_template LIKE '%supabase.co%')",
+        ("https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}",
+         "6cdcad0e509e678f96bc260a897e2da9"),
+    )
+    conn.execute("DELETE FROM cache WHERE slug='leak' AND payload NOT LIKE '%\"data\":%'")
     # migration: osint endpoint -> built-in keyless multi-source OSINT handler
     conn.execute(
         "UPDATE endpoints SET url_template='', upstream_key='', term_param='term', enabled=1 "
@@ -376,12 +381,14 @@ def init_db():
     conn.execute(
         "UPDATE endpoints SET url_template=replace(url_template, 'proxy,hosting', 'proxy,hosting,query') "
         "WHERE slug='ip' AND url_template LIKE '%hosting' AND url_template NOT LIKE '%query'")
-    # migration: leak endpoint (keyless multi-source lookup)
+    # migration: leak endpoint (deeposint primary + keyless fallback)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='leak'").fetchone():
         conn.execute(
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
-            ("leak", "Leak OSINT", "🔍", "", "", "term", 13, now_iso()))
+            ("leak", "Leak OSINT", "🔍",
+             "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}",
+             "6cdcad0e509e678f96bc260a897e2da9", "query", 13, now_iso()))
     # migration: aadhr endpoint (Aadhaar -> SIM records) — purane DB me bhi add ho jaye
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='aadhr'").fetchone():
         conn.execute(
@@ -1823,23 +1830,116 @@ def _vtrosint_osint(t10, timeout=12):
         **({"note": f"pehle {CAP_REC} records dikhaye (total {len(recs)} mila)"} if len(recs) > CAP_REC else {}),
     }
 
-def leak_fallback_direct(term10):
-    """num/osint backup jab primary upstream fail ho — parallel Telecom+IndData DB try karo.
-    Returns (payload|None, elapsed_ms)."""
-    t0 = time.time()
-    p, dt, err = leak_lookup(term10)
-    if not isinstance(p, dict) or p.get("total", 0) <= 0:
-        return None, dt
-    p["fallback"] = "primary upstream down — multi-source leak-DB fallback"
-    return p, dt
+_LEAK_DEEP_COOL_UNTIL = 0.0
 
-def leak_lookup(term):
-    """Keyless parallel Leak OSINT (Indian mobile number OR email)."""
+def _deeposint_leak_fetch(ep, query, timeout=18):
+    """Fetch deeposint upstream and strip upstream branding/cache fields."""
+    global _LEAK_DEEP_COOL_UNTIL
+    if time.time() < _LEAK_DEEP_COOL_UNTIL:
+        return None, "deeposint cooldown"
+    tpl = ((ep or {}).get("url_template") or "").strip() or (
+        "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}"
+    )
+    up_key = ((ep or {}).get("upstream_key") or "").strip() or "6cdcad0e509e678f96bc260a897e2da9"
+    if "deeposint" not in tpl and "{upstream_key}" not in tpl:
+        tpl = "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}"
+    url = (tpl
+           .replace("{upstream_key}", urllib.parse.quote(up_key))
+           .replace("{param}", (ep or {}).get("term_param") or "query")
+           .replace("{term}", urllib.parse.quote(query)))
+    try:
+        resp = _get_num_session().get(url, timeout=timeout)
+        try:
+            raw = resp.json()
+        except Exception:
+            if resp.status_code in (401, 403, 429):
+                _LEAK_DEEP_COOL_UNTIL = time.time() + 300
+            return None, f"deeposint HTTP {resp.status_code}"
+        if resp.status_code in (401, 403, 429) or (isinstance(raw, dict) and raw.get("status") is False):
+            err_txt = json.dumps(raw, ensure_ascii=False).lower() if isinstance(raw, dict) else ""
+            if resp.status_code in (401, 403, 429) or any(w in err_txt for w in ("quota", "limit", "expired", "invalid key")):
+                _LEAK_DEEP_COOL_UNTIL = time.time() + 300
+            return None, (raw.get("error", {}).get("message") if isinstance(raw, dict) and isinstance(raw.get("error"), dict) else f"deeposint HTTP {resp.status_code}")
+        if not isinstance(raw, dict) or not isinstance(raw.get("data"), dict):
+            return None, "deeposint invalid response"
+        clean_data = {}
+        total = 0
+        for sk, sv in raw["data"].items():
+            if not isinstance(sv, dict):
+                continue
+            recs = sv.get("records") if isinstance(sv.get("records"), list) else []
+            clean_data[sk] = {
+                "title": sv.get("title") or sk,
+                "description": sv.get("description") or "",
+                "records": recs,
+            }
+            total += len(recs)
+        return {
+            "status": True,
+            "query": str(raw.get("query") or query),
+            "total": total,
+            "data": clean_data,
+        }, None
+    except Exception as e:
+        return None, f"deeposint error: {str(e)[:80]}"
+
+def _leak_to_source_style(query, sources_dict):
+    """Convert keyless fallback sources into {status, query, total, data:{source1:...}} style."""
+    data = {}
+    total = 0
+    idx = 1
+    for _k, sec in (sources_dict or {}).items():
+        if not isinstance(sec, dict):
+            continue
+        recs = sec.get("records") or []
+        cnt = int(sec.get("count") or len(recs) or 0)
+        if not recs and cnt == 0:
+            continue
+        data[f"source{idx}"] = {
+            "title": sec.get("title") or f"Source {idx}",
+            "description": sec.get("description") or "",
+            "records": recs,
+        }
+        total += cnt
+        idx += 1
+    return {
+        "status": True,
+        "query": query,
+        "total": total,
+        "data": data,
+    }
+
+def leak_fallback_direct(term10):
+    """num/osint backup jab primary upstream fail ho — keyless Telecom+IndData DB try karo.
+    Returns (payload|None, elapsed_ms)."""
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        fr = ex.submit(_racksuwn_osint, term10)
+        fv = ex.submit(_vtrosint_osint, term10)
+        rr, rv = fr.result(), fv.result()
+    dt = round((time.time() - t0) * 1000, 1)
+    sources = {}
+    total = 0
+    for k, v in (("telecom_db", rr), ("inddata_db", rv)):
+        if isinstance(v, dict) and v.get("count"):
+            sources[k] = v
+            total += int(v.get("count") or 0)
+    if total <= 0:
+        return None, dt
+    return {"query": term10, "total": total, "sources": sources, "cached": False,
+            "fallback": "primary upstream down — multi-source leak-DB fallback"}, dt
+
+def leak_lookup(term, ep=None):
+    """Leak API: DeepOSINT primary (exact source1/source2 style) -> keyless multi-source fallback."""
     from concurrent.futures import ThreadPoolExecutor
     s = (term or "").strip()
     t0 = time.time()
     if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
         email = s.lower()
+        dp, derr = _deeposint_leak_fetch(ep, email, timeout=18)
+        if dp is not None:
+            return dp, round((time.time() - t0) * 1000, 1), None
         with ThreadPoolExecutor(max_workers=3) as ex:
             fx = ex.submit(_breach_xposedornot, email)
             fl = ex.submit(_breach_leakcheck, email)
@@ -1847,34 +1947,31 @@ def leak_lookup(term):
             rx, rl, rh = fx.result(), fl.result(), fh.result()
         dt = round((time.time() - t0) * 1000, 1)
         if rx is None and rl is None and rh is None:
-            return None, dt, "leak upstream unavailable"
-        sources = {}
-        total = 0
-        for k, v in (("xposedornot", rx), ("leakcheck", rl), ("hudsonrock", rh)):
-            if isinstance(v, dict):
-                sources[k] = v
-                total += int(v.get("count") or 0)
-        return {"query": email, "total": total, "sources": sources, "cached": False}, dt, None
+            return None, dt, derr or "leak upstream unavailable"
+        sources = {k: v for k, v in (("xposedornot", rx), ("leakcheck", rl), ("hudsonrock", rh)) if isinstance(v, dict)}
+        return _leak_to_source_style(email, sources), dt, None
 
     digits = re.sub(r"\D", "", s)
     if not re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
         return None, 0.0, "invalid phone number format"
     t10 = digits[-10:]
+    q91 = "91" + t10
+    dp, derr = _deeposint_leak_fetch(ep, q91, timeout=18)
+    if dp is not None:
+        return dp, round((time.time() - t0) * 1000, 1), None
     with ThreadPoolExecutor(max_workers=3) as ex:
         fr = ex.submit(_racksuwn_osint, t10)
         fv = ex.submit(_vtrosint_osint, t10)
-        fl = ex.submit(_breach_leakcheck, "91" + t10)
+        fl = ex.submit(_breach_leakcheck, q91)
         rr, rv, rl = fr.result(), fv.result(), fl.result()
     dt = round((time.time() - t0) * 1000, 1)
     if rr is None and rv is None and rl is None:
-        return None, dt, "leak upstream unavailable"
+        return None, dt, derr or "leak upstream unavailable"
     sources = {}
-    total = 0
     for k, v in (("telecom_db", rr), ("inddata_db", rv), ("breach_db", rl)):
         if isinstance(v, dict) and (v.get("count") or k != "breach_db"):
             sources[k] = v
-            total += int(v.get("count") or 0)
-    return {"query": t10, "total": total, "sources": sources, "cached": False}, dt, None
+    return _leak_to_source_style(q91, sources), dt, None
 
 def osint_lookup(term):
     """Multi-type parallel OSINT lookup (email, phone, aadhaar, domain, ip, username) — zero daily quota."""
@@ -3091,7 +3188,7 @@ def serve_api(slug):
         # hamara apna multi-source domain OSINT (RDAP + DNS + IP + HTTP, parallel)
         payload, dt, err = domain_lookup(term)
     elif slug == "leak":
-        payload, dt, err = leak_lookup(term)
+        payload, dt, err = leak_lookup(term, ep)
     elif slug == "osint":
         payload, dt, err = osint_lookup(term)
     elif slug == "upi":
