@@ -42,14 +42,18 @@
         </div>
         <div class="usage-hint hintbox" style="margin-top:10px">—</div>
 
+        <div class="limits-daily" style="margin:10px 0">
+          <label class="label">Daily limit <span class="small muted">(0 = unlimited / display in all modes)</span></label>
+          <input type="number" name="daily_limit" min="0">
+        </div>
+
         <div class="limits-rl" style="display:none">
-          <div class="limits-grid" style="margin-bottom:10px">
-            <div><label class="label">Daily</label><input type="number" name="daily_limit" min="0"></div>
+          <div class="limits-grid" style="margin-bottom:10px;grid-template-columns:1fr 1fr">
             <div><label class="label">Per min</label><input type="number" name="per_min_limit" min="0"></div>
             <div><label class="label">Total cap</label><input type="number" name="total_cap" min="0"></div>
           </div>
         </div>
-        <div class="limits-cap" style="display:none">
+        <div class="limits-cap" style="display:none;margin-bottom:10px">
           <label class="label">Fixed total hits</label>
           <input type="number" name="total_cap" min="1">
         </div>
@@ -112,7 +116,7 @@ document.addEventListener('click', function(e){
   form['style_template'].value = d.tpl || '';
   form['daily_limit'].value = d.daily || 0;
   form['per_min_limit'].value = d.permin || 0;
-  form['total_cap'].value = d.cap || 0;
+  form.querySelectorAll('[name=total_cap]').forEach(el => el.value = d.cap || 0);
   const allowed = d.allowed || 'all';
   const mode = allowed === 'all' ? 'all' : (allowed.includes(',') ? 'multiple' : 'single');
   m.querySelectorAll('.seg.mode-access button').forEach(b => { b.classList.toggle('active', b.dataset.v === mode); });
@@ -128,9 +132,11 @@ document.addEventListener('click', function(e){
   form['usage_mode'].value = usage;
   m.querySelector('.limits-rl').style.display = usage === 'rate_limited' ? 'block' : 'none';
   m.querySelector('.limits-cap').style.display = usage === 'fixed_cap' ? 'block' : 'none';
-  const hints = {unlimited:'No caps at all — no daily limit, no per-minute limit, no total cap.',
+  m.querySelectorAll('.limits-rl input').forEach(el => el.disabled = usage !== 'rate_limited');
+  m.querySelectorAll('.limits-cap input').forEach(el => el.disabled = usage !== 'fixed_cap');
+  const hints = {unlimited:'Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit & table me dikhega (0 = unlimited).',
                  rate_limited:'Follows the daily / per-minute limits below (optional total cap too).',
-                 fixed_cap:'Fixed total-hit number. The key auto-disables the moment it is reached.'};
+                 fixed_cap:'Fixed total-hit number. Daily limit optionally response/table me dikha sakte ho.'};
   m.querySelector('.usage-hint').textContent = hints[usage];
   const sel = form['validity']; const rows = m.querySelector('.row-custom-date');
   if (d.expires) { sel.value = 'custom'; rows.style.display = 'block'; form['custom_date'].value = d.expires; }
@@ -167,9 +173,11 @@ document.querySelectorAll('#m-edit .seg.mode-usage button').forEach(b => {
     m.querySelector('form')['usage_mode'].value = b.dataset.v;
     m.querySelector('.limits-rl').style.display = b.dataset.v === 'rate_limited' ? 'block' : 'none';
     m.querySelector('.limits-cap').style.display = b.dataset.v === 'fixed_cap' ? 'block' : 'none';
-    const hints = {unlimited:'No caps at all — no daily limit, no per-minute limit, no total cap.',
+    m.querySelectorAll('.limits-rl input').forEach(el => el.disabled = b.dataset.v !== 'rate_limited');
+    m.querySelectorAll('.limits-cap input').forEach(el => el.disabled = b.dataset.v !== 'fixed_cap');
+    const hints = {unlimited:'Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit & table me dikhega (0 = unlimited).',
                    rate_limited:'Follows the daily / per-minute limits below (optional total cap too).',
-                   fixed_cap:'Fixed total-hit number. The key auto-disables the moment it is reached.'};
+                   fixed_cap:'Fixed total-hit number. Daily limit optionally response/table me dikha sakte ho.'};
     m.querySelector('.usage-hint').textContent = hints[b.dataset.v];
   });
 });
