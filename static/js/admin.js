@@ -104,13 +104,13 @@ $$('.seg.mode-usage button').forEach(b=>{
     const form=b.closest('form');
     form.querySelector('[name=usage_mode]').value=b.dataset.v;
     const box=$('.limits-rl',form), box2=$('.limits-cap',form);
-    if(box) box.style.display = b.dataset.v==='rate_limited'?'block':'none';
-    if(box2) box2.style.display = b.dataset.v==='fixed_cap'?'block':'none';
+    if(box){ box.style.display = b.dataset.v==='rate_limited'?'block':'none'; $$('input',box).forEach(el=>el.disabled = b.dataset.v!=='rate_limited'); }
+    if(box2){ box2.style.display = b.dataset.v==='fixed_cap'?'block':'none'; $$('input',box2).forEach(el=>el.disabled = b.dataset.v!=='fixed_cap'); }
     const hint=$('.usage-hint',form);
     if(hint){
-      const hints={unlimited:'No caps at all — no daily limit, no per-minute limit, no total cap.',
+      const hints={unlimited:'Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit & table me dikhega (0 = unlimited).',
                    rate_limited:'Follows the daily / per-minute limits below (optional total cap too).',
-                   fixed_cap:'Fixed total-hit number. The key auto-disables the moment it is reached.'};
+                   fixed_cap:'Fixed total-hit number. Daily limit optionally response/table me dikha sakte ho.'};
       hint.textContent=hints[b.dataset.v];
     }
   });
@@ -158,7 +158,7 @@ document.addEventListener('click',e=>{
   form['style_template'].value=d.tpl||'';
   form['daily_limit'].value=d.daily||0;
   form['per_min_limit'].value=d.permin||0;
-  form['total_cap'].value=d.cap||0;
+  $$('[name=total_cap]',form).forEach(el=>el.value=d.cap||0);
   /* access */
   const allowed=d.allowed||'all';
   const mode = allowed==='all'?'all':(allowed.includes(',')?'multiple':'single');
