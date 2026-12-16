@@ -48,6 +48,7 @@ MONGO_URI = os.environ.get(
 )
 
 _mongo_last_push = 0
+_mongo_quota_until = 0
 _mongo_client_inst = None
 _mongo_sync_lock = threading.Lock()
 _mongo_sync_running = False
@@ -114,7 +115,7 @@ def checkpoint_db():
         pass
 
 def _sync_to_mongo_worker():
-    global _mongo_last_push, _mongo_sync_running
+    global _mongo_last_push, _mongo_quota_until, _mongo_sync_running
     try:
         if not _mongo_sync_lock.acquire(blocking=False):
             return
@@ -138,7 +139,10 @@ def _sync_to_mongo_worker():
         finally:
             _mongo_sync_lock.release()
     except Exception as e:
-        print("[MONGO SYNC TO ERROR]", e, flush=True)
+        etxt = str(e)
+        if "quota" in etxt.lower() or "8000" in etxt:
+            _mongo_quota_until = time.time() + 1800
+        print("[MONGO SYNC TO ERROR]", etxt[:220], flush=True)
     finally:
         _mongo_sync_running = False
 
@@ -146,6 +150,8 @@ def sync_to_mongo(force=False):
     """Trigger non-blocking background sync to MongoDB Atlas so HTTP requests never hang."""
     global _mongo_sync_running
     now = time.time()
+    if now < _mongo_quota_until:
+        return
     cooldown = 5 if force else 60
     if now - _mongo_last_push < cooldown:
         return
@@ -317,7 +323,7 @@ def init_db():
     # migration: osint endpoint -> built-in keyless multi-source OSINT handler
     conn.execute(
         "UPDATE endpoints SET url_template='', upstream_key='', term_param='term', enabled=1 "
-        "WHERE slug='osint' AND (url_template LIKE '%felixrdx%' OR url_template LIKE '%l34k-osint%')")
+        "WHERE slug='osint'")
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
     # migration: ff endpoint (user khud banai Free Fire info API — Vercel pe hosted, keyless)
@@ -369,14 +375,6 @@ def init_db():
              "region,regionName,city,district,zip,lat,lon,timezone,offset,currency,isp,org,as,asname,"
              "reverse,mobile,proxy,hosting,query",
              "", "ip", 5, now_iso()))
-    # migration: osint upstream naye Deep OSINT developer API pe shift
-    conn.execute(
-        "UPDATE endpoints SET url_template='https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key={upstream_key}&query={term}' "
-        "WHERE slug='osint' AND url_template NOT LIKE '%api/developer/Cyb3rB4nn3r/%'")
-    # migration: osint upstream key naya (purana naye server pe invalid hai)
-    conn.execute(
-        "UPDATE endpoints SET upstream_key='3a2a165a22b94bf6657eb8b491a267b2' "
-        "WHERE slug='osint' AND (upstream_key='' OR upstream_key IN ('028d9205ebab1366bd43d8835e1f7cf9','numcudt'))")
     # migration: ip endpoint me 'query' field add (response me clean 'ip' field ke liye)
     conn.execute(
         "UPDATE endpoints SET url_template=replace(url_template, 'proxy,hosting', 'proxy,hosting,query') "
@@ -2931,6 +2929,45 @@ def nv_image_fallback(prompt, ratio):
     except Exception as e:
         return None, ms(), f"nvidia error: {e}"
 
+def pollinations_image_fallback(prompt, ratio):
+    """Keyless Pollinations AI image generator fallback (returns JPEG url + base64)."""
+    t0 = time.time()
+    ms = lambda: round((time.time() - t0) * 1000, 1)
+    dims = IMG_RATIO_DIMS.get(ratio, (1024, 1024))
+    w, h = dims[0], dims[1]
+    img_url = (
+        "https://image.pollinations.ai/prompt/"
+        + urllib.parse.quote(prompt[:1000], safe="")
+        + f"?width={w}&height={h}&nologo=true"
+    )
+    req = urllib.request.Request(img_url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "image/*,*/*;q=0.8",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            ct = (resp.headers.get("Content-Type") or "").lower()
+            img = resp.read()
+        if not ct.startswith("image/") or len(img) < 1024:
+            return None, ms(), f"pollinations invalid image ({ct}, {len(img)} bytes)"
+        fmt = "png" if img[:4] == b"\x89PNG" else ("webp" if img[:4] == b"RIFF" else "jpeg")
+        b64 = base64.b64encode(img).decode("ascii")
+        return {
+            "model": "pollinations-flux (keyless)",
+            "prompt": prompt[:2000],
+            "count": 1,
+            "width": w,
+            "height": h,
+            "images": [{
+                "format": fmt,
+                "url": img_url,
+                "base64": b64,
+                "data_url": f"data:image/{fmt};base64,{b64}",
+            }],
+        }, ms(), None
+    except Exception as e:
+        return None, ms(), f"pollinations error: {str(e)[:80]}"
+
 def hf_image_fallback(prompt):
     """OpenRouter fail hone pe free HF Spaces se generate — 3-space chain.
     (FLUX.2-klein-4B -> FLUX.1-schnell -> FLUX.2-klein-9B). Returns (payload|None, elapsed_ms, err)."""
@@ -3222,8 +3259,12 @@ def serve_api(slug):
                     if fg:
                         payload, dt, err = fg, round((time.time() - t_all) * 1000, 1), None
                     else:
-                        payload2, dt2, err2 = image_generate(term, ep)
-                        payload, dt, err = payload2, round((time.time() - t_all) * 1000, 1), err2 or perr
+                        fp2, fpd2, perr2 = pollinations_image_fallback(term, ratio)
+                        if fp2:
+                            payload, dt, err = fp2, round((time.time() - t_all) * 1000, 1), None
+                        else:
+                            payload2, dt2, err2 = image_generate(term, ep)
+                            payload, dt, err = payload2, round((time.time() - t_all) * 1000, 1), err2 or perr2 or perr
     else:
         payload, dt, err = fetch_upstream(ep, term)
         if slug == "tg":
