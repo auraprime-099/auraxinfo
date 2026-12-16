@@ -50,16 +50,20 @@
           <button type="button" data-v="rate_limited">⏱️ Rate limited</button>
           <button type="button" data-v="fixed_cap">⚡ Fixed cap</button>
         </div>
-        <div class="usage-hint hintbox" style="margin-top:10px">No caps at all — no daily limit, no per-minute limit, no total cap.</div>
+        <div class="usage-hint hintbox" style="margin-top:10px">Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit &amp; table me dikhega (0 = unlimited).</div>
+
+        <div class="limits-daily" style="margin:10px 0">
+          <label class="label">Daily limit <span class="small muted">(0 = unlimited / display in all modes)</span></label>
+          <input type="number" name="daily_limit" min="0" value="0">
+        </div>
 
         <div class="limits-rl" style="display:none">
-          <div class="limits-grid" style="margin-bottom:10px">
-            <div><label class="label">Daily</label><input type="number" name="daily_limit" min="0" value="100"></div>
+          <div class="limits-grid" style="margin-bottom:10px;grid-template-columns:1fr 1fr">
             <div><label class="label">Per min</label><input type="number" name="per_min_limit" min="0" value="5"></div>
             <div><label class="label">Total cap</label><input type="number" name="total_cap" min="0" value="0"></div>
           </div>
         </div>
-        <div class="limits-cap" style="display:none">
+        <div class="limits-cap" style="display:none;margin-bottom:10px">
           <label class="label">Fixed total hits</label>
           <input type="number" name="total_cap" min="1" value="1">
         </div>
