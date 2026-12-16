@@ -115,7 +115,7 @@
         <td>
           <div class="usage-box">
             <div class="usage-num">{{ k.total_hits }}</div>
-            <div class="usage-sub">{% if k.usage_mode=='rate_limited' %}{{ k.daily_limit }}/day · {{ k.per_min_limit }}/min{% elif k.usage_mode=='fixed_cap' %}cap {{ k.total_cap }}{% else %}Unlimited{% endif %}</div>
+            <div class="usage-sub">{% if k.usage_mode=='rate_limited' %}{{ k.daily_limit }}/day · {{ k.per_min_limit }}/min{% elif k.usage_mode=='fixed_cap' %}cap {{ k.total_cap }}{% if k.daily_limit %} · {{ k.daily_limit }}/day{% endif %}{% else %}{% if k.daily_limit and k.daily_limit > 0 %}{{ k.daily_limit }}/day · Unlimited{% else %}Unlimited{% endif %}{% endif %}</div>
           </div>
         </td>
         <td>
