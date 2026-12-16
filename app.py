@@ -2361,7 +2361,7 @@ def build_envelope(upstream, key_after, status_code=200, message=""):
     days, expires_on = remaining_days(key_after["expires_at"])
     envelope["key_details"] = {
         "used_today": key_after["today_hits"] + 1,
-        "daily_limit": key_after["daily_limit"] if key_after["daily_limit"] > 0 else 0,
+        "daily_limit": key_after["daily_limit"] if key_after["daily_limit"] > 0 else "Unlimited",
         "valid_days": days if key_after["expires_at"] else 0,
         "expires_on": expires_on,
     }
@@ -3167,11 +3167,11 @@ def serve_api(slug):
     epoch = int(time.time())
     minute_used = key_row["minute_hits"] if (epoch - (key_row["minute_start"] or 0)) < 60 else 0
 
+    if key_row["daily_limit"] > 0 and used_today >= key_row["daily_limit"]:
+        env, code = api_error(key_row, slug, 429, "Daily limit reached",
+                              f"daily_limit={key_row['daily_limit']} — resets at midnight IST")
+        return json_out(env, code)
     if key_row["usage_mode"] == "rate_limited":
-        if key_row["daily_limit"] > 0 and used_today >= key_row["daily_limit"]:
-            env, code = api_error(key_row, slug, 429, "Daily limit reached",
-                                  f"daily_limit={key_row['daily_limit']} — resets at midnight IST")
-            return json_out(env, code)
         if key_row["per_min_limit"] > 0 and minute_used >= key_row["per_min_limit"]:
             env, code = api_error(key_row, slug, 429, "Per-minute limit reached",
                                   f"per_min={key_row['per_min_limit']}")
