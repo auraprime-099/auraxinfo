@@ -3680,9 +3680,10 @@ def keys_create():
         chosen = ",".join(request.form.getlist("eps"))
         access = chosen if chosen else "all"
     usage = f.get("usage_mode", "unlimited")
-    daily = int(f.get("daily_limit") or 0)
-    permin = int(f.get("per_min_limit") or 0)
-    cap = int(f.get("total_cap") or 0)
+    daily = max(0, int(f.get("daily_limit") or 0))
+    permin = max(0, int(f.get("per_min_limit") or 0))
+    caps = [int(v) for v in f.getlist("total_cap") if str(v).strip().isdigit()]
+    cap = max(caps) if (usage == "fixed_cap" and caps) else (caps[0] if caps else 0)
     validity = f.get("validity", "lifetime")
     expires = f"{today_str()}+{validity}"
     expires = None
@@ -3717,13 +3718,17 @@ def keys_update(kid):
         expires = f.get("custom_date") or None
     elif validity != "lifetime":
         expires = (datetime.now() + timedelta(days=int(validity))).strftime("%Y-%m-%d")
+    usage = f.get("usage_mode", "unlimited")
+    daily = max(0, int(f.get("daily_limit") or 0))
+    permin = max(0, int(f.get("per_min_limit") or 0))
+    caps = [int(v) for v in f.getlist("total_cap") if str(v).strip().isdigit()]
+    cap = max(caps) if (usage == "fixed_cap" and caps) else (caps[0] if caps else 0)
     conn = db()
     conn.execute(
         "UPDATE api_keys SET client=?, note=?, allowed=?, usage_mode=?, daily_limit=?, per_min_limit=?, "
         "total_cap=?, expires_at=?, style_developer=?, style_template=? WHERE id=?",
         (f.get("client", "").strip(), f.get("note", "").strip(), access,
-         f.get("usage_mode", "unlimited"), int(f.get("daily_limit") or 0),
-         int(f.get("per_min_limit") or 0), int(f.get("total_cap") or 0),
+         usage, daily, permin, cap,
          expires, f.get("style_developer", "").strip(), f.get("style_template", "").strip(), kid))
     conn.commit(); conn.close()
     sync_to_mongo(force=True)
