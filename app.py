@@ -3723,13 +3723,27 @@ def keys_update(kid):
     permin = max(0, int(f.get("per_min_limit") or 0))
     caps = [int(v) for v in f.getlist("total_cap") if str(v).strip().isdigit()]
     cap = max(caps) if (usage == "fixed_cap" and caps) else (caps[0] if caps else 0)
+    new_key = (f.get("key") or "").strip()
     conn = db()
-    conn.execute(
-        "UPDATE api_keys SET client=?, note=?, allowed=?, usage_mode=?, daily_limit=?, per_min_limit=?, "
-        "total_cap=?, expires_at=?, style_developer=?, style_template=? WHERE id=?",
-        (f.get("client", "").strip(), f.get("note", "").strip(), access,
-         usage, daily, permin, cap,
-         expires, f.get("style_developer", "").strip(), f.get("style_template", "").strip(), kid))
+    if new_key:
+        dup = conn.execute("SELECT id FROM api_keys WHERE key=? AND id!=?", (new_key, kid)).fetchone()
+        if dup:
+            conn.close()
+            flash(f"Key '{new_key}' already exists.", "danger")
+            return redirect(request.form.get("back") or url_for("admin_keys"))
+        conn.execute(
+            "UPDATE api_keys SET key=?, client=?, note=?, allowed=?, usage_mode=?, daily_limit=?, per_min_limit=?, "
+            "total_cap=?, expires_at=?, style_developer=?, style_template=? WHERE id=?",
+            (new_key, f.get("client", "").strip(), f.get("note", "").strip(), access,
+             usage, daily, permin, cap,
+             expires, f.get("style_developer", "").strip(), f.get("style_template", "").strip(), kid))
+    else:
+        conn.execute(
+            "UPDATE api_keys SET client=?, note=?, allowed=?, usage_mode=?, daily_limit=?, per_min_limit=?, "
+            "total_cap=?, expires_at=?, style_developer=?, style_template=? WHERE id=?",
+            (f.get("client", "").strip(), f.get("note", "").strip(), access,
+             usage, daily, permin, cap,
+             expires, f.get("style_developer", "").strip(), f.get("style_template", "").strip(), kid))
     conn.commit(); conn.close()
     sync_to_mongo(force=True)
     flash("Key updated.", "success")
