@@ -89,8 +89,8 @@ $$('.switch-input:checked').forEach(i=>{const t=$(i.dataset.target); if(t)t.styl
 /* access mode seg */
 $$('.seg.mode-access button').forEach(b=>{
   b.addEventListener('click',()=>{
-    $$('.seg.mode-access button').forEach(x=>x.classList.remove('active')); b.classList.add('active');
     const form=b.closest('form');
+    $$('.seg.mode-access button',form).forEach(x=>x.classList.remove('active')); b.classList.add('active');
     $('.row-single',form).style.display=b.dataset.v==='single'?'block':'none';
     $('.row-multiple',form).style.display=b.dataset.v==='multiple'?'block':'none';
     form.querySelector('[name=access_mode]').value=b.dataset.v;
@@ -100,8 +100,8 @@ $$('.seg.mode-access button').forEach(b=>{
 /* usage mode seg */
 $$('.seg.mode-usage button').forEach(b=>{
   b.addEventListener('click',()=>{
-    $$('.seg.mode-usage button').forEach(x=>x.classList.remove('active')); b.classList.add('active');
     const form=b.closest('form');
+    $$('.seg.mode-usage button',form).forEach(x=>x.classList.remove('active')); b.classList.add('active');
     form.querySelector('[name=usage_mode]').value=b.dataset.v;
     const box=$('.limits-rl',form), box2=$('.limits-cap',form);
     if(box){ box.style.display = b.dataset.v==='rate_limited'?'block':'none'; $$('input',box).forEach(el=>el.disabled = b.dataset.v!=='rate_limited'); }
@@ -153,6 +153,7 @@ document.addEventListener('click',e=>{
   form.action=d.url;
   form['client'].value=d.client||'';
   const kv=$('#editKeyView'); if(kv) kv.value=d.key||'';
+  const kc=$('#editKeyChip'); if(kc) kc.textContent=(d.key||'—').toUpperCase();
   form['note'].value=d.note||'';
   form['style_developer'].value=d.dev||'';
   form['style_template'].value=d.tpl||'';
