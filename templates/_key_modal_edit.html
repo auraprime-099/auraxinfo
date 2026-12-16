@@ -10,7 +10,7 @@
         <button type="button" class="modal-x" data-close-modal>✕</button></div>
       <div class="modal-body">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-          <div><label class="label">Key (fixed)</label><input type="text" id="editKeyView" readonly class="mono"></div>
+          <div><label class="label">API Key</label><input type="text" name="key" id="editKeyView" class="mono" style="direction:ltr" required></div>
           <div><label class="label">Client name</label><input type="text" name="client"></div>
         </div>
         <label class="label">API access</label>
@@ -101,84 +101,3 @@
     </form>
   </div>
 </div>
-<script>
-/* bridge for edit-prefill: mirrors data into the edit form */
-document.addEventListener('click', function(e){
-  const t = e.target.closest('[data-edit-key]'); if(!t) return;
-  const d = t.dataset;
-  const m = document.querySelector('#m-edit');
-  const form = m.querySelector('form');
-  form.action = d.url;
-  form['client'].value = d.client || '';
-  document.querySelector('#editKeyView').value = d.key || '';
-  form['note'].value = d.note || '';
-  form['style_developer'].value = d.dev || '';
-  form['style_template'].value = d.tpl || '';
-  form['daily_limit'].value = d.daily || 0;
-  form['per_min_limit'].value = d.permin || 0;
-  form.querySelectorAll('[name=total_cap]').forEach(el => el.value = d.cap || 0);
-  const allowed = d.allowed || 'all';
-  const mode = allowed === 'all' ? 'all' : (allowed.includes(',') ? 'multiple' : 'single');
-  m.querySelectorAll('.seg.mode-access button').forEach(b => { b.classList.toggle('active', b.dataset.v === mode); });
-  if (mode === 'single') form['single_ep'].value = allowed;
-  if (mode === 'multiple') m.querySelectorAll('input[name=eps]').forEach(c => {
-    c.checked = allowed.split(',').map(s => s.trim()).includes(c.value);
-  });
-  m.querySelector('[name=access_mode]').value = mode;
-  m.querySelector('.row-single').style.display = mode === 'single' ? 'block' : 'none';
-  m.querySelector('.row-multiple').style.display = mode === 'multiple' ? 'block' : 'none';
-  const usage = d.usage || 'unlimited';
-  m.querySelectorAll('.seg.mode-usage button').forEach(b => b.classList.toggle('active', b.dataset.v === usage));
-  form['usage_mode'].value = usage;
-  m.querySelector('.limits-rl').style.display = usage === 'rate_limited' ? 'block' : 'none';
-  m.querySelector('.limits-cap').style.display = usage === 'fixed_cap' ? 'block' : 'none';
-  m.querySelectorAll('.limits-rl input').forEach(el => el.disabled = usage !== 'rate_limited');
-  m.querySelectorAll('.limits-cap input').forEach(el => el.disabled = usage !== 'fixed_cap');
-  const hints = {unlimited:'Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit & table me dikhega (0 = unlimited).',
-                 rate_limited:'Follows the daily / per-minute limits below (optional total cap too).',
-                 fixed_cap:'Fixed total-hit number. Daily limit optionally response/table me dikha sakte ho.'};
-  m.querySelector('.usage-hint').textContent = hints[usage];
-  const sel = form['validity']; const rows = m.querySelector('.row-custom-date');
-  if (d.expires) { sel.value = 'custom'; rows.style.display = 'block'; form['custom_date'].value = d.expires; }
-  else { sel.value = 'lifetime'; rows.style.display = 'none'; }
-});
-/* validity change inside edit modal */
-document.querySelectorAll('#m-edit select[name=validity]').forEach(sel => {
-  sel.addEventListener('change', () => {
-    const form = sel.closest('form');
-    form.parentNode.querySelector; /* noop */
-    document.querySelectorAll('#m-edit .row-custom-date').forEach(x =>
-      x.style.display = sel.value === 'custom' || x.dataset.keep === '1' ? 'block' : 'none');
-    if (sel.value !== 'custom') {
-      document.querySelectorAll('#m-edit .row-custom-date').forEach(x => x.style.display = 'none');
-    }
-  });
-});
-/* seg listeners scoped inside edit modal too */
-document.querySelectorAll('#m-edit .seg.mode-access button').forEach(b => {
-  b.addEventListener('click', () => {
-    const m = b.closest('.modal');
-    m.querySelectorAll('.seg.mode-access button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    m.querySelector('form')['access_mode'].value = b.dataset.v;
-    m.querySelector('.row-single').style.display = b.dataset.v === 'single' ? 'block' : 'none';
-    m.querySelector('.row-multiple').style.display = b.dataset.v === 'multiple' ? 'block' : 'none';
-  });
-});
-document.querySelectorAll('#m-edit .seg.mode-usage button').forEach(b => {
-  b.addEventListener('click', () => {
-    const m = b.closest('.modal');
-    m.querySelectorAll('.seg.mode-usage button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    m.querySelector('form')['usage_mode'].value = b.dataset.v;
-    m.querySelector('.limits-rl').style.display = b.dataset.v === 'rate_limited' ? 'block' : 'none';
-    m.querySelector('.limits-cap').style.display = b.dataset.v === 'fixed_cap' ? 'block' : 'none';
-    m.querySelectorAll('.limits-rl input').forEach(el => el.disabled = b.dataset.v !== 'rate_limited');
-    m.querySelectorAll('.limits-cap input').forEach(el => el.disabled = b.dataset.v !== 'fixed_cap');
-    const hints = {unlimited:'Unlimited hits (no block) — Daily limit set karoge to API response ke daily_limit & table me dikhega (0 = unlimited).',
-                   rate_limited:'Follows the daily / per-minute limits below (optional total cap too).',
-                   fixed_cap:'Fixed total-hit number. Daily limit optionally response/table me dikha sakte ho.'};
-    m.querySelector('.usage-hint').textContent = hints[b.dataset.v];
-  });
-});
-</script>
