@@ -8,6 +8,7 @@ import json
 import re
 import time
 import sqlite3
+import gzip
 import secrets
 import csv
 import urllib.request
@@ -448,6 +449,13 @@ def init_db():
             "UPDATE endpoints SET url_template=?, term_param='num', enabled=1 "
             "WHERE slug='vehicle' AND (url_template='' OR url_template IS NULL)",
             ("https://shadow-vehicle-2-num.vercel.app/vehicle?num={term}",))
+    # migration: veh2num endpoint (local 701k vehicle <-> mobile SQLite DB — zero upstream)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='veh2num'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("veh2num", "Vehicle to Number", "🚘",
+             "", "", "term", 19, now_iso()))
     # cleanup: gag endpoint hata diya (user ki demand) — DB se bhi saaf
     conn.execute("DELETE FROM endpoints WHERE slug='gag'")
     conn.execute("DELETE FROM cache WHERE slug='gag'")
@@ -2423,8 +2431,168 @@ def normalize_vehicle(raw, reg):
         "blacklist_status": _ne(extra.get("rc_blacklist_status")),
     }
 
+VEH2NUM_GZ_PATH = os.path.join(BASE_DIR, "vehicle_to_num.tsv.gz")
+VEH2NUM_DB_PATH = os.path.join(DATA_DIR, "vehicle_to_num.db")
+VEH_ARCHIVE_DB_PATH = os.path.join(DATA_DIR, "vehicle_archive.db")
+_VEH2NUM_LOCK = threading.Lock()
+_VEH_ARCHIVE_LOCK = threading.Lock()
+
+def _ensure_veh2num_db():
+    """vehicle_to_num.tsv.gz (4.9MB, ~701k plates) -> indexed SQLite DB ek baar build karo."""
+    if os.path.exists(VEH2NUM_DB_PATH) and os.path.getsize(VEH2NUM_DB_PATH) > 1_000_000:
+        if not os.path.exists(VEH2NUM_GZ_PATH) or os.path.getmtime(VEH2NUM_DB_PATH) >= os.path.getmtime(VEH2NUM_GZ_PATH):
+            return True
+    if not os.path.exists(VEH2NUM_GZ_PATH):
+        return False
+    with _VEH2NUM_LOCK:
+        if os.path.exists(VEH2NUM_DB_PATH) and os.path.getsize(VEH2NUM_DB_PATH) > 1_000_000:
+            if os.path.getmtime(VEH2NUM_DB_PATH) >= os.path.getmtime(VEH2NUM_GZ_PATH):
+                return True
+        tmp_path = f"{VEH2NUM_DB_PATH}.{os.getpid()}.tmp"
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            conn = sqlite3.connect(tmp_path, timeout=30.0)
+            conn.execute("PRAGMA journal_mode=OFF")
+            conn.execute("PRAGMA synchronous=OFF")
+            conn.execute("CREATE TABLE veh_mobile (plate TEXT PRIMARY KEY, mobile TEXT NOT NULL)")
+            batch = []
+            with gzip.open(VEH2NUM_GZ_PATH, "rt", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    parts = line.rstrip("\r\n").split("\t", 1)
+                    if len(parts) == 2 and parts[0] and parts[1]:
+                        batch.append((parts[0], parts[1]))
+                        if len(batch) >= 25000:
+                            conn.executemany("INSERT OR IGNORE INTO veh_mobile(plate, mobile) VALUES(?, ?)", batch)
+                            batch.clear()
+            if batch:
+                conn.executemany("INSERT OR IGNORE INTO veh_mobile(plate, mobile) VALUES(?, ?)", batch)
+            conn.execute("CREATE INDEX idx_veh_mobile_num ON veh_mobile(mobile)")
+            conn.commit()
+            conn.close()
+            os.replace(tmp_path, VEH2NUM_DB_PATH)
+            print("[VEH2NUM] Built local vehicle_to_num.db cleanly", flush=True)
+            return True
+        except Exception as e:
+            print("[VEH2NUM BUILD ERR]", e, flush=True)
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+            return False
+
+def _veh2num_get_mobile(reg):
+    if not _ensure_veh2num_db():
+        return None
+    try:
+        conn = sqlite3.connect(VEH2NUM_DB_PATH, timeout=5.0)
+        row = conn.execute("SELECT mobile FROM veh_mobile WHERE plate=?", (reg,)).fetchone()
+        conn.close()
+        return row[0] if row else None
+    except Exception:
+        return None
+
+def _veh2num_get_plates(mobile):
+    if not _ensure_veh2num_db():
+        return []
+    try:
+        conn = sqlite3.connect(VEH2NUM_DB_PATH, timeout=5.0)
+        rows = conn.execute("SELECT plate FROM veh_mobile WHERE mobile=? ORDER BY plate", (mobile,)).fetchall()
+        conn.close()
+        return [r[0] for r in rows]
+    except Exception:
+        return []
+
+def _archive_conn():
+    conn = sqlite3.connect(VEH_ARCHIVE_DB_PATH, timeout=10.0)
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS vehicle_archive ("
+        "registration TEXT PRIMARY KEY, owner TEXT, mobile TEXT, "
+        "rto TEXT, maker_model TEXT, payload_json TEXT NOT NULL, updated_at TEXT)"
+    )
+    return conn
+
+def vehicle_archive_put(reg, payload):
+    if not reg or not isinstance(payload, dict):
+        return
+    try:
+        with _VEH_ARCHIVE_LOCK:
+            conn = _archive_conn()
+            maker_model = " ".join(x for x in (payload.get("maker"), payload.get("model")) if x).strip() or None
+            conn.execute(
+                "INSERT INTO vehicle_archive(registration, owner, mobile, rto, maker_model, payload_json, updated_at) "
+                "VALUES(?,?,?,?,?,?,?) ON CONFLICT(registration) DO UPDATE SET "
+                "owner=COALESCE(excluded.owner, vehicle_archive.owner), "
+                "mobile=COALESCE(excluded.mobile, vehicle_archive.mobile), "
+                "rto=COALESCE(excluded.rto, vehicle_archive.rto), "
+                "maker_model=COALESCE(excluded.maker_model, vehicle_archive.maker_model), "
+                "payload_json=excluded.payload_json, updated_at=excluded.updated_at",
+                (reg, payload.get("owner"), payload.get("mobile"), payload.get("rto"),
+                 maker_model, json.dumps(payload, ensure_ascii=False), now_iso())
+            )
+            conn.commit()
+            conn.close()
+    except Exception as e:
+        print("[VEH ARCHIVE PUT ERR]", e, flush=True)
+
+def vehicle_archive_get(reg):
+    if not reg or not os.path.exists(VEH_ARCHIVE_DB_PATH):
+        return None
+    try:
+        conn = _archive_conn()
+        row = conn.execute("SELECT payload_json, updated_at FROM vehicle_archive WHERE registration=?", (reg,)).fetchone()
+        conn.close()
+        if row:
+            data = json.loads(row[0])
+            if isinstance(data, dict):
+                data["from_archive"] = True
+                data["archived_at"] = row[1]
+            return data
+    except Exception:
+        pass
+    return None
+
+def veh2num_lookup(term):
+    """Fast local SQLite vehicle <-> mobile lookup (701k+ records, zero upstream)."""
+    t0 = time.time()
+    ms = lambda: round((time.time() - t0) * 1000, 1)
+    raw = str(term or "").strip()
+    digits = re.sub(r"\D", "", raw)
+    if re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
+        mob = digits[-10:]
+        plates = _veh2num_get_plates(mob)
+        if not plates:
+            return None, ms(), "not found"
+        return {
+            "query_type": "mobile",
+            "mobile": mob,
+            "total": len(plates),
+            "vehicles": plates,
+            "source": "local_db",
+        }, ms(), None
+
+    reg = re.sub(r"[^A-Z0-9]", "", raw.upper())
+    if len(reg) < 6 or len(reg) > 13 or not re.search(r"[A-Z]", reg) or not re.search(r"\d", reg):
+        return None, ms(), "invalid vehicle or mobile number"
+    mob = _veh2num_get_mobile(reg)
+    if not mob:
+        return None, ms(), "not found"
+    rto_code = f"{reg[:2]}-{reg[2:4]}" if reg[:2].isalpha() and reg[2:4].isdigit() else None
+    return {
+        "query_type": "vehicle",
+        "registration": reg,
+        "mobile": mob,
+        "state_code": reg[:2],
+        "rto_code": rto_code,
+        "total": 1,
+        "source": "local_db",
+    }, ms(), None
+
 def vehicle_lookup(ep, term):
-    """Fast keep-alive Vehicle RC lookup via shadow-vehicle-2-num."""
+    """Fast keep-alive Vehicle RC lookup via shadow-vehicle-2-num + local mobile enrich + permanent archive fallback."""
     reg = re.sub(r"[^A-Z0-9]", "", str(term or "").strip().upper())
     if len(reg) < 6 or len(reg) > 13 or not re.search(r"[A-Z]", reg) or not re.search(r"\d", reg):
         return None, 0.0, "invalid vehicle registration number"
@@ -2442,6 +2610,9 @@ def vehicle_lookup(ep, term):
         try:
             raw_json = resp.json()
         except Exception:
+            archived = vehicle_archive_get(reg)
+            if archived:
+                return archived, dt, None
             return None, dt, f"upstream HTTP {resp.status_code}"
         if resp.status_code == 400:
             msg = raw_json.get("error") if isinstance(raw_json, dict) else ""
@@ -2449,14 +2620,30 @@ def vehicle_lookup(ep, term):
         if resp.status_code == 404:
             return None, dt, "vehicle not found"
         if resp.status_code >= 400:
+            archived = vehicle_archive_get(reg)
+            if archived:
+                return archived, dt, None
             msg = (raw_json.get("message") or raw_json.get("error")) if isinstance(raw_json, dict) else ""
             return None, dt, msg or f"upstream HTTP {resp.status_code}"
         norm = normalize_vehicle(raw_json, reg)
         if not norm:
             return None, dt, "vehicle not found"
+        if not norm.get("mobile"):
+            local_mob = _veh2num_get_mobile(reg)
+            if local_mob:
+                norm["mobile"] = local_mob
+        vehicle_archive_put(reg, norm)
         return norm, dt, None
     except Exception as e:
-        return None, round((time.time() - t0) * 1000, 1), f"vehicle upstream error: {e}"
+        dt = round((time.time() - t0) * 1000, 1)
+        archived = vehicle_archive_get(reg)
+        if archived:
+            if not archived.get("mobile"):
+                local_mob = _veh2num_get_mobile(reg)
+                if local_mob:
+                    archived["mobile"] = local_mob
+            return archived, dt, None
+        return None, dt, f"vehicle upstream error: {e}"
 
 def normalize_pak(upstream):
     """numpak upstream (sim-info-api) -> clean {count, records} style.
@@ -3232,8 +3419,9 @@ TYPE_MAP = {
     "upi": "upi", "upi_info": "upi", "upilookup": "upi", "upi_lookup": "upi", "vpa": "upi", "vpa_info": "upi", "upi_verify": "upi",
     "ff": "ff", "ff_info": "ff", "freefire": "ff", "ffid": "ff", "ffid_info": "ff", "ff_account": "ff",
     "vehicle": "vehicle", "veh": "vehicle", "rc": "vehicle", "vahan": "vehicle", "rc_info": "vehicle", "vehicle_info": "vehicle",
+    "veh2num": "veh2num", "vehicle_to_num": "veh2num", "vehicle2num": "veh2num", "v2n": "veh2num", "num_vehicle": "veh2num", "veh_mobile": "veh2num", "rc2num": "veh2num",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, veh2num"
 
 @app.route("/api")
 def api_typed():
@@ -3324,6 +3512,14 @@ def serve_api(slug):
         _vr = re.sub(r"[^A-Z0-9]", "", term.strip().upper())
         if len(_vr) >= 6:
             term = _vr
+    elif slug == "veh2num":
+        _vd = re.sub(r"\D", "", term.strip())
+        if re.fullmatch(r"(91|0)?[6-9]\d{9}", _vd):
+            term = _vd[-10:]
+        else:
+            _vr = re.sub(r"[^A-Z0-9]", "", term.strip().upper())
+            if len(_vr) >= 6:
+                term = _vr
     elif slug in ("leak", "osint"):
         _s = term.strip()
         if "@" in _s:
@@ -3360,6 +3556,8 @@ def serve_api(slug):
         payload, dt, err = aadhr_lookup(ep, term)
     elif slug == "vehicle":
         payload, dt, err = vehicle_lookup(ep, term)
+    elif slug == "veh2num":
+        payload, dt, err = veh2num_lookup(term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -3477,6 +3675,14 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 404, "Vehicle not found",
                                   "no RC/vehicle record found for: " + term)
             return json_out(env, code)
+        if slug == "veh2num" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid vehicle or mobile number",
+                                  "pass valid RC number (e.g. AS01AA1014) or 10-digit mobile number")
+            return json_out(env, code)
+        if slug == "veh2num" and "not found" in (err or "").lower():
+            env, code = api_error(key_row, slug, 404, "Record not found",
+                                  "no vehicle/mobile mapping found in local database for: " + term)
+            return json_out(env, code)
         if slug == "leak" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid input",
                                   "use Indian mobile number (e.g. 9628060865) or email")
@@ -3552,7 +3758,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "veh2num") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
@@ -4303,6 +4509,30 @@ def admin_users_delete(uid):
     flash("User deleted.", "success")
     return redirect(url_for("admin_users"))
 
+@app.route("/admin/vehicle-archive.json")
+@head_required
+def admin_vehicle_archive_export():
+    """Head-admin: archived vehicle RC backup database JSON."""
+    if not os.path.exists(VEH_ARCHIVE_DB_PATH):
+        return json_out({"total": 0, "records": []}, 200)
+    conn = _archive_conn()
+    rows = conn.execute(
+        "SELECT registration, owner, mobile, rto, maker_model, payload_json, updated_at "
+        "FROM vehicle_archive ORDER BY updated_at DESC"
+    ).fetchall()
+    conn.close()
+    recs = []
+    for r in rows:
+        try:
+            p = json.loads(r[5])
+        except Exception:
+            p = r[5]
+        recs.append({
+            "registration": r[0], "owner": r[1], "mobile": r[2],
+            "rto": r[3], "maker_model": r[4], "updated_at": r[6], "data": p,
+        })
+    return json_out({"total": len(recs), "records": recs}, 200)
+
 @app.after_request
 def _mongo_auto_sync(response):
     if request.method in ("POST", "PUT", "DELETE", "PATCH") or request.path.startswith("/api/"):
@@ -4314,6 +4544,7 @@ def _mongo_auto_sync(response):
 
 # -------------------------------------------------------------------- boot
 init_db()
+threading.Thread(target=_ensure_veh2num_db, daemon=True).start()
 sync_to_mongo(force=False)
 
 if __name__ == "__main__":
