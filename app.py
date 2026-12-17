@@ -451,6 +451,10 @@ def init_db():
     # cleanup: veh2num endpoint hata diya (user ki demand) — DB + cache se bhi saaf
     conn.execute("DELETE FROM endpoints WHERE slug='veh2num'")
     conn.execute("DELETE FROM cache WHERE slug='veh2num'")
+    # one-time cache clear when switching vehicle endpoint to raw upstream format
+    if not conn.execute("SELECT 1 FROM settings WHERE k='veh_raw_v1'").fetchone():
+        conn.execute("DELETE FROM cache WHERE slug='vehicle'")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('veh_raw_v1','1')")
     # cleanup: gag endpoint hata diya (user ki demand) — DB se bhi saaf
     conn.execute("DELETE FROM endpoints WHERE slug='gag'")
     conn.execute("DELETE FROM cache WHERE slug='gag'")
@@ -2446,7 +2450,9 @@ def vehicle_archive_put(reg, payload):
     try:
         with _VEH_ARCHIVE_LOCK:
             conn = _archive_conn()
-            maker_model = " ".join(x for x in (payload.get("maker"), payload.get("model")) if x).strip() or None
+            d = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+            maker_model = " ".join(x for x in (d.get("maker"), d.get("model")) if x).strip() or None
+            mob = payload.get("mobile") or d.get("mobile")
             conn.execute(
                 "INSERT INTO vehicle_archive(registration, owner, mobile, rto, maker_model, payload_json, updated_at) "
                 "VALUES(?,?,?,?,?,?,?) ON CONFLICT(registration) DO UPDATE SET "
@@ -2455,7 +2461,7 @@ def vehicle_archive_put(reg, payload):
                 "rto=COALESCE(excluded.rto, vehicle_archive.rto), "
                 "maker_model=COALESCE(excluded.maker_model, vehicle_archive.maker_model), "
                 "payload_json=excluded.payload_json, updated_at=excluded.updated_at",
-                (reg, payload.get("owner"), payload.get("mobile"), payload.get("rto"),
+                (reg, d.get("owner"), mob, d.get("rto"),
                  maker_model, json.dumps(payload, ensure_ascii=False), now_iso())
             )
             conn.commit()
@@ -2514,11 +2520,10 @@ def vehicle_lookup(ep, term):
                 return archived, dt, None
             msg = (raw_json.get("message") or raw_json.get("error")) if isinstance(raw_json, dict) else ""
             return None, dt, msg or f"upstream HTTP {resp.status_code}"
-        norm = normalize_vehicle(raw_json, reg)
-        if not norm:
+        if not isinstance(raw_json, dict) or not (isinstance(raw_json.get("data"), dict) and raw_json["data"]):
             return None, dt, "vehicle not found"
-        vehicle_archive_put(reg, norm)
-        return norm, dt, None
+        vehicle_archive_put(reg, raw_json)
+        return raw_json, dt, None
     except Exception as e:
         dt = round((time.time() - t0) * 1000, 1)
         archived = vehicle_archive_get(reg)
