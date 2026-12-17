@@ -435,9 +435,19 @@ def init_db():
             ("domain", "Domain Info", "🔗",
              "https://rdap.org/domain/{term}",
              "", "domain", 11, now_iso()))
-    # cleanup: vehicle endpoint hata diya (user ki demand) — DB se bhi saaf
-    conn.execute("DELETE FROM endpoints WHERE slug='vehicle'")
-    conn.execute("DELETE FROM cache WHERE slug='vehicle'")
+    # migration: vehicle endpoint (shadow-vehicle-2-num -> AuraXInfo clean RC info)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='vehicle'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("vehicle", "Vehicle Info", "🚗",
+             "https://shadow-vehicle-2-num.vercel.app/vehicle?num={term}",
+             "", "num", 18, now_iso()))
+    else:
+        conn.execute(
+            "UPDATE endpoints SET url_template=?, term_param='num', enabled=1 "
+            "WHERE slug='vehicle' AND (url_template='' OR url_template IS NULL)",
+            ("https://shadow-vehicle-2-num.vercel.app/vehicle?num={term}",))
     # cleanup: gag endpoint hata diya (user ki demand) — DB se bhi saaf
     conn.execute("DELETE FROM endpoints WHERE slug='gag'")
     conn.execute("DELETE FROM cache WHERE slug='gag'")
@@ -2324,6 +2334,130 @@ def aadhr_lookup(ep, term):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"aadhr upstream error: {e}"
 
+def normalize_vehicle(raw, reg):
+    """shadow-vehicle-2-num upstream -> clean AuraXInfo RC payload (strips raw trace/token errors)."""
+    if not isinstance(raw, dict):
+        return None
+    d = raw.get("data")
+    if not isinstance(d, dict) or not d:
+        return None
+    extra = {}
+    for entry in (raw.get("raw") or []):
+        if not isinstance(entry, dict):
+            continue
+        rec = entry.get("record")
+        if not isinstance(rec, dict):
+            continue
+        resp = rec.get("response")
+        if isinstance(resp, dict):
+            for k in ("ownerFatherName", "financerName", "vehicleType", "isCommercial",
+                      "puccNumber", "puccValidUpto", "permAddress", "presentAddress"):
+                v = resp.get(k)
+                if v not in (None, "") and k not in extra:
+                    extra[k] = v
+            rto_d = resp.get("rtoData")
+            if isinstance(rto_d, dict):
+                for k in ("rtoCode", "rtoName", "statename"):
+                    if rto_d.get(k) and k not in extra:
+                        extra[k] = rto_d[k]
+        rdata = rec.get("data")
+        if isinstance(rdata, dict):
+            for k in ("challans", "has_pending_challan", "is_insurance_expired",
+                      "is_puc_expired", "is_rc_expired", "pending_challan_count"):
+                if k in rdata and k not in extra:
+                    extra[k] = rdata[k]
+            rcd = rdata.get("rc_details")
+            if isinstance(rcd, dict):
+                for k in ("mobile_no", "rc_blacklist_status"):
+                    if rcd.get(k) and k not in extra:
+                        extra[k] = rcd[k]
+
+    def _ne(val):
+        if isinstance(val, str):
+            s = val.strip()
+            return s if s else None
+        return val if val not in (None, "") else None
+
+    return {
+        "registration": _ne(d.get("registration")) or reg,
+        "rc_status": _ne(d.get("rc_status")),
+        "owner": _ne(d.get("owner")),
+        "father_name": _ne(d.get("father_name")) or _ne(extra.get("ownerFatherName")),
+        "mobile": _ne(raw.get("mobile")) or _ne(extra.get("mobile_no")),
+        "maker": _ne(d.get("maker")),
+        "model": _ne(d.get("model")),
+        "variant": _ne(d.get("variant")),
+        "vehicle_class": _ne(d.get("vehicle_class")),
+        "vehicle_type": _ne(extra.get("vehicleType")),
+        "fuel": _ne(d.get("fuel")),
+        "norms": _ne(d.get("norms")),
+        "color": _ne(d.get("color")),
+        "cubic_capacity": d.get("cubic_capacity") if d.get("cubic_capacity") not in (None, "") else None,
+        "seat_capacity": d.get("seat_capacity") if d.get("seat_capacity") not in (None, "", 0) else None,
+        "engine": _ne(d.get("engine")),
+        "chassis": _ne(d.get("chassis")),
+        "chassis_last5": _ne(raw.get("chassis_last5")),
+        "manufactured": _ne(d.get("manufactured")),
+        "reg_date": _ne(d.get("reg_date")),
+        "rto": _ne(d.get("rto")) or _ne(extra.get("rtoName")),
+        "rto_code": _ne(extra.get("rtoCode")),
+        "state": _ne(extra.get("statename")),
+        "financer": _ne(d.get("financer")) or _ne(extra.get("financerName")),
+        "is_commercial": extra.get("isCommercial"),
+        "insurance": {
+            "company": _ne(d.get("insurance_company")),
+            "policy": _ne(d.get("insurance_policy")),
+            "upto": _ne(d.get("insurance_upto")),
+            "expired": extra.get("is_insurance_expired"),
+        },
+        "fitness_upto": _ne(d.get("fit_upto")),
+        "puc": {
+            "number": _ne(extra.get("puccNumber")),
+            "upto": _ne(extra.get("puccValidUpto")),
+            "expired": extra.get("is_puc_expired"),
+        },
+        "pending_challans": d.get("pending_challans") if d.get("pending_challans") is not None else extra.get("pending_challan_count", 0),
+        "challans": extra.get("challans") if isinstance(extra.get("challans"), list) else [],
+        "permanent_address": _ne(d.get("permanent_address")) or _ne(extra.get("permAddress")),
+        "present_address": _ne(d.get("present_address")) or _ne(extra.get("presentAddress")),
+        "blacklist_status": _ne(extra.get("rc_blacklist_status")),
+    }
+
+def vehicle_lookup(ep, term):
+    """Fast keep-alive Vehicle RC lookup via shadow-vehicle-2-num."""
+    reg = re.sub(r"[^A-Z0-9]", "", str(term or "").strip().upper())
+    if len(reg) < 6 or len(reg) > 13 or not re.search(r"[A-Z]", reg) or not re.search(r"\d", reg):
+        return None, 0.0, "invalid vehicle registration number"
+
+    ep_d = dict(ep) if ep is not None else {}
+    tpl = (ep_d.get("url_template") or "").strip() or "https://shadow-vehicle-2-num.vercel.app/vehicle?num={term}"
+    url = (tpl
+           .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+           .replace("{param}", ep_d.get("term_param") or "num")
+           .replace("{term}", urllib.parse.quote(reg)))
+    t0 = time.time()
+    try:
+        resp = _get_num_session().get(url, timeout=18)
+        dt = round((time.time() - t0) * 1000, 1)
+        try:
+            raw_json = resp.json()
+        except Exception:
+            return None, dt, f"upstream HTTP {resp.status_code}"
+        if resp.status_code == 400:
+            msg = raw_json.get("error") if isinstance(raw_json, dict) else ""
+            return None, dt, f"invalid vehicle number ({msg})" if msg else "invalid vehicle number"
+        if resp.status_code == 404:
+            return None, dt, "vehicle not found"
+        if resp.status_code >= 400:
+            msg = (raw_json.get("message") or raw_json.get("error")) if isinstance(raw_json, dict) else ""
+            return None, dt, msg or f"upstream HTTP {resp.status_code}"
+        norm = normalize_vehicle(raw_json, reg)
+        if not norm:
+            return None, dt, "vehicle not found"
+        return norm, dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"vehicle upstream error: {e}"
+
 def normalize_pak(upstream):
     """numpak upstream (sim-info-api) -> clean {count, records} style.
     Upstream ka apna developer/telegram/channel branding hata do —
@@ -3097,8 +3231,9 @@ TYPE_MAP = {
     "imei": "imei", "imei_info": "imei", "imeilookup": "imei", "imei_lookup": "imei", "device_info": "imei", "tac": "imei",
     "upi": "upi", "upi_info": "upi", "upilookup": "upi", "upi_lookup": "upi", "vpa": "upi", "vpa_info": "upi", "upi_verify": "upi",
     "ff": "ff", "ff_info": "ff", "freefire": "ff", "ffid": "ff", "ffid_info": "ff", "ff_account": "ff",
+    "vehicle": "vehicle", "veh": "vehicle", "rc": "vehicle", "vahan": "vehicle", "rc_info": "vehicle", "vehicle_info": "vehicle",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle"
 
 @app.route("/api")
 def api_typed():
@@ -3185,6 +3320,10 @@ def serve_api(slug):
         _ad = re.sub(r"\D", "", term.strip())
         if re.fullmatch(r"\d{12}", _ad):
             term = _ad
+    elif slug == "vehicle":
+        _vr = re.sub(r"[^A-Z0-9]", "", term.strip().upper())
+        if len(_vr) >= 6:
+            term = _vr
     elif slug in ("leak", "osint"):
         _s = term.strip()
         if "@" in _s:
@@ -3219,6 +3358,8 @@ def serve_api(slug):
         payload, dt, err = num_lookup(ep, term)
     elif slug == "aadhr":
         payload, dt, err = aadhr_lookup(ep, term)
+    elif slug == "vehicle":
+        payload, dt, err = vehicle_lookup(ep, term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -3328,6 +3469,14 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 400, "Invalid Aadhaar ID",
                                   "use 12-digit Aadhaar number, e.g. 123456789012")
             return json_out(env, code)
+        if slug == "vehicle" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid vehicle number",
+                                  "use valid RC number, e.g. GJ27ED6235")
+            return json_out(env, code)
+        if slug == "vehicle" and "not found" in (err or "").lower():
+            env, code = api_error(key_row, slug, 404, "Vehicle not found",
+                                  "no RC/vehicle record found for: " + term)
+            return json_out(env, code)
         if slug == "leak" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid input",
                                   "use Indian mobile number (e.g. 9628060865) or email")
@@ -3403,7 +3552,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
