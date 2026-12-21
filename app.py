@@ -341,6 +341,14 @@ def init_db():
     if not conn.execute("SELECT 1 FROM settings WHERE k='ff_v3_infoextracted'").fetchone():
         conn.execute("DELETE FROM cache WHERE slug='ff'")
         conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('ff_v3_infoextracted','1')")
+    # migration: music endpoint (iTunes Search API -> instant playable audio + player UI)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='music'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("music", "Music Search & Play", "🎵",
+             "https://itunes.apple.com/search?term={term}&media=music&entity=song&country=IN&limit=8",
+             "", "term", 19, now_iso()))
     # migration: upi endpoint (Airtel paydigi unauth VPA verify — keyless)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='upi'").fetchone():
         conn.execute(
@@ -3396,6 +3404,96 @@ def image_generate(prompt, ep):
         out["usage"] = raw["usage"]
     return out, dt, None
 
+# ------------------------------------------------------------------ music API
+def _fmt_dur(ms):
+    try:
+        sec = max(0, int(round(int(ms) / 1000)))
+        return sec, f"{sec // 60}:{sec % 60:02d}"
+    except Exception:
+        return None, None
+
+def music_lookup(ep, term):
+    """Fast iTunes Search API -> song metadata + direct playable preview_url."""
+    q = re.sub(r"\s+", " ", str(term or "").strip())
+    if len(q) < 2:
+        return None, 0.0, "invalid music query"
+    ep_d = dict(ep) if ep is not None else {}
+    custom_tpl = (ep_d.get("url_template") or "").strip()
+    urls = []
+    if custom_tpl and "itunes.apple.com" not in custom_tpl:
+        urls.append(
+            custom_tpl
+            .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+            .replace("{param}", ep_d.get("term_param") or "term")
+            .replace("{term}", urllib.parse.quote(q))
+        )
+    enc_q = urllib.parse.quote(q)
+    urls.append(f"https://itunes.apple.com/search?term={enc_q}&media=music&entity=song&country=IN&limit=8")
+    urls.append(f"https://itunes.apple.com/search?term={enc_q}&media=music&entity=song&country=US&limit=8")
+
+    t0 = time.time()
+    last_err = None
+    items = []
+    for u in urls:
+        try:
+            r = _get_num_session().get(u, timeout=10)
+            if r.status_code >= 400:
+                last_err = f"upstream HTTP {r.status_code}"
+                continue
+            j = r.json()
+            raw_list = j.get("results") if isinstance(j, dict) else None
+            if isinstance(raw_list, list) and raw_list:
+                items = raw_list
+                break
+        except Exception as e:
+            last_err = f"music upstream error: {e}"
+    dt = round((time.time() - t0) * 1000, 1)
+    if not items:
+        return None, dt, (last_err or "music not found")
+
+    tracks = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = (it.get("trackName") or it.get("collectionName") or "").strip()
+        preview = (it.get("previewUrl") or "").strip()
+        if not title or not preview:
+            continue
+        art = (it.get("artworkUrl100") or it.get("artworkUrl60") or "").strip()
+        cover = art.replace("100x100bb", "600x600bb") if art else None
+        sec, dur_txt = _fmt_dur(it.get("trackTimeMillis"))
+        rel = (it.get("releaseDate") or "")[:10] or None
+        tracks.append({
+            "title": title,
+            "artist": (it.get("artistName") or "").strip() or None,
+            "album": (it.get("collectionName") or "").strip() or None,
+            "duration_sec": sec,
+            "duration": dur_txt,
+            "genre": (it.get("primaryGenreName") or "").strip() or None,
+            "release_date": rel,
+            "cover_url": cover,
+            "preview_url": preview,
+            "apple_music_url": (it.get("trackViewUrl") or "").strip() or None,
+        })
+    if not tracks:
+        return None, dt, "music not found"
+    top = tracks[0]
+    return {
+        "query": q,
+        "total": len(tracks),
+        "title": top["title"],
+        "artist": top["artist"],
+        "album": top["album"],
+        "duration_sec": top["duration_sec"],
+        "duration": top["duration"],
+        "genre": top["genre"],
+        "release_date": top["release_date"],
+        "cover_url": top["cover_url"],
+        "preview_url": top["preview_url"],
+        "apple_music_url": top["apple_music_url"],
+        "results": tracks,
+    }, dt, None
+
 # ------------------------------------------------------------------ API API
 # type param -> internal slug aliases
 TYPE_MAP = {
@@ -3418,8 +3516,9 @@ TYPE_MAP = {
     "upi": "upi", "upi_info": "upi", "upilookup": "upi", "upi_lookup": "upi", "vpa": "upi", "vpa_info": "upi", "upi_verify": "upi",
     "ff": "ff", "ff_info": "ff", "freefire": "ff", "ffid": "ff", "ffid_info": "ff", "ff_account": "ff",
     "vehicle": "vehicle", "veh": "vehicle", "rc": "vehicle", "vahan": "vehicle", "rc_info": "vehicle", "vehicle_info": "vehicle",
+    "music": "music", "song": "music", "play": "music", "music_search": "music", "song_play": "music",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, music"
 
 @app.route("/api")
 def api_typed():
@@ -3434,6 +3533,11 @@ def api_typed():
                                   f"available types: {TYPE_LIST}")[0], 404)
     return serve_api(slug)
 
+@app.route("/api/music/play")
+def api_music_play():
+    """Direct audio stream redirect: /api/music/play?key=KEY&term=kesariya"""
+    return serve_api("music", force_play=True)
+
 @app.route("/api/<slug>")
 def api_entry(slug):
     """Direct style: /api/num, /api/tg ... (type aliases bhi batenge)."""
@@ -3442,7 +3546,7 @@ def api_entry(slug):
         return serve_api(mapped)
     return serve_api(slug)
 
-def serve_api(slug):
+def serve_api(slug, force_play=False):
     ep = get_endpoint(slug)
     kv = request.args.get("key", "").strip()
     g.api_slug = slug  # apply_key_style ka __ENDPOINT__ iska use karega
@@ -3514,6 +3618,8 @@ def serve_api(slug):
         _fd = re.sub(r"\D", "", term.strip())
         if _fd:
             term = _fd
+    elif slug == "music":
+        term = re.sub(r"\s+", " ", term.strip()).lower()
     elif slug in ("leak", "osint"):
         _s = term.strip()
         if "@" in _s:
@@ -3552,6 +3658,8 @@ def serve_api(slug):
         payload, dt, err = vehicle_lookup(ep, term)
     elif slug == "ff":
         payload, dt, err = ff_lookup(ep, term)
+    elif slug == "music":
+        payload, dt, err = music_lookup(ep, term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -3685,6 +3793,14 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 404, "Free Fire account not found",
                                   "no Free Fire account exists for this UID: " + term)
             return json_out(env, code)
+        if slug == "music" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid music query",
+                                  "pass song or artist name (min 2 chars), e.g. kesariya")
+            return json_out(env, code)
+        if slug == "music" and "not found" in (err or "").lower():
+            env, code = api_error(key_row, slug, 404, "Song not found",
+                                  "no playable music found for: " + term)
+            return json_out(env, code)
         if slug == "upi" and "rate-limited" in (err or "").lower():
             env, code = api_error(key_row, slug, 429, "UPI upstream busy",
                                   "Airtel UPI gateway rate-limited ho gaya — koi seconds me retry karo")
@@ -3748,7 +3864,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "music") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
@@ -3787,6 +3903,19 @@ def serve_api(slug):
         if "ip" not in payload and isinstance(payload.get("query"), str):
             q = payload.pop("query")
             payload = {"ip": q, **payload}
+    if slug == "music" and isinstance(payload, dict):
+        payload = dict(payload)
+        base_u = request.host_url.rstrip("/")
+        q_enc = urllib.parse.quote(term)
+        payload["play_stream_url"] = f"{base_u}/api/music/play?key={urllib.parse.quote(kv)}&term={q_enc}"
+        payload["player_url"] = f"{base_u}/music?q={q_enc}"
+        want_play = force_play or (request.args.get("play", "").lower() in ("1", "true", "yes")) or (request.args.get("redirect", "").lower() in ("1", "true", "yes"))
+        if want_play and payload.get("preview_url"):
+            hit = register_hit(key_row)
+            add_log(key_row, slug, term, 302, True, dt,
+                    ("key capped & disabled" if hit["capped"] else "music stream play"),
+                    payload["preview_url"])
+            return redirect(payload["preview_url"], code=302)
     core = build_envelope(payload, {**key_row,
                                     "today_hits": used_today})
     if slug == "tg":
@@ -3815,6 +3944,20 @@ def docs():
 @app.route("/terminal")
 def terminal_page():
     return redirect("/")
+
+@app.route("/music")
+def music_player_page():
+    q = (request.args.get("q") or request.args.get("term") or "").strip()
+    return render_template("music.html", query=q, developer=developer_name())
+
+@app.route("/music/search")
+def music_player_search():
+    q = (request.args.get("q") or request.args.get("term") or "").strip()
+    ep = get_endpoint("music")
+    payload, dt, err = music_lookup(ep, q)
+    if not payload:
+        return jsonify({"error": err or "Song not found"}), (400 if "invalid" in (err or "").lower() else 404)
+    return jsonify(payload)
 
 @app.route("/info")
 def info():
