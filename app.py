@@ -326,18 +326,21 @@ def init_db():
         "WHERE slug='osint'")
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
-    # migration: ff endpoint (user khud banai Free Fire info API — Vercel pe hosted, keyless)
+    # migration: ff endpoint (auraffx OB56 Free Fire info API — keyless)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='ff'").fetchone():
         conn.execute(
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
             ("ff", "Free Fire Info", "🎮",
-             "https://infoextracted.vercel.app/accinfo?uid={term}",
+             "https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}",
              "", "uid", 17, now_iso()))
-    # force-fix: ff URL aur enabled ensure (old DB me wrong data ho sakta hai)
+    # force-fix: ff URL aur enabled ensure (old infoextracted URL band ho gaya)
     conn.execute(
-        "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
+        "UPDATE endpoints SET url_template='https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}',"
         " term_param='uid', enabled=1 WHERE slug='ff'")
+    if not conn.execute("SELECT 1 FROM settings WHERE k='ff_v2_auraffx'").fetchone():
+        conn.execute("DELETE FROM cache WHERE slug='ff'")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('ff_v2_auraffx','1')")
     # migration: upi endpoint (Airtel paydigi unauth VPA verify — keyless)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='upi'").fetchone():
         conn.execute(
@@ -2531,6 +2534,116 @@ def vehicle_lookup(ep, term):
             return archived, dt, None
         return None, dt, f"vehicle upstream error: {e}"
 
+def normalize_ff(raw, uid):
+    """auraffx / accinfo Free Fire payload -> clean AuraXInfo FF response (strips bloated raw_data/all_fields)."""
+    if not isinstance(raw, dict) or not raw:
+        return None
+    if raw.get("success") is False or (raw.get("error") and not raw.get("name") and not raw.get("nickname") and not raw.get("accountId")):
+        return None
+    if raw.get("accountId") and raw.get("nickname") is not None:
+        return raw
+    p = raw.get("player") if isinstance(raw.get("player"), dict) and (raw["player"].get("name") or raw["player"].get("uid")) else raw
+    name = p.get("name") or p.get("nickname")
+    if not name and not p.get("uid"):
+        return None
+    guild = p.get("guild")
+    if not isinstance(guild, dict) and (p.get("guild_name") or (p.get("guild_id") not in (None, "", "None"))):
+        guild = {
+            "id": p.get("guild_id") if p.get("guild_id") != "None" else None,
+            "name": p.get("guild_name"),
+            "level": p.get("guild_level"),
+            "members": p.get("guild_members"),
+            "capacity": p.get("guild_capacity"),
+            "owner_id": p.get("guild_owner_id") if p.get("guild_owner_id") != "None" else None,
+            "leader_uid": p.get("guild_leader_uid"),
+            "leader_name": p.get("guild_leader_name"),
+            "leader_level": p.get("guild_leader_level"),
+        }
+    pet = p.get("pet")
+    if not isinstance(pet, dict) and (p.get("pet_name") or p.get("pet_id")):
+        pet = {
+            "id": p.get("pet_id"),
+            "name": p.get("pet_name"),
+            "type": p.get("pet_type"),
+            "level": p.get("pet_level"),
+            "exp": p.get("pet_exp"),
+            "is_selected": p.get("pet_is_selected"),
+        }
+    return {
+        "accountId": str(p.get("uid") or uid),
+        "nickname": name,
+        "bio": p.get("signature") or "",
+        "level": p.get("level"),
+        "exp": p.get("exp"),
+        "likes": p.get("likes"),
+        "region": p.get("region"),
+        "region_name": p.get("region_name"),
+        "region_flag": p.get("region_flag"),
+        "account_type": p.get("account_type"),
+        "gender": p.get("gender"),
+        "language": p.get("language"),
+        "mode_prefer": p.get("mode_prefer"),
+        "created_at": p.get("created_at"),
+        "last_login": p.get("last_login"),
+        "days_old": p.get("days_old"),
+        "years_old": p.get("years_old"),
+        "credit_score": p.get("credit_score"),
+        "honor_score": p.get("honor_score"),
+        "prime_level": p.get("prime_level"),
+        "diamond_cost": p.get("diamond_cost"),
+        "has_elite_pass": p.get("has_elite_pass"),
+        "release_version": p.get("release_version") or p.get("most_recent_ob"),
+        "season_id": p.get("season_id"),
+        "avatarId": p.get("avatar_id") or p.get("equipped_avatar_id"),
+        "bannerId": p.get("banner_id") or p.get("equipped_banner_id"),
+        "bannerUrl": p.get("banner_image"),
+        "battle_royale": p.get("battle_royale"),
+        "clash_squad": p.get("clash_squad"),
+        "guild": guild,
+        "pet": pet,
+    }
+
+def ff_lookup(ep, term):
+    """Fast keep-alive Free Fire UID lookup (auraffx primary + infoextracted fallback)."""
+    uid = re.sub(r"\D", "", str(term or "").strip())
+    if len(uid) < 5 or len(uid) > 15:
+        return None, 0.0, "invalid free fire uid"
+
+    ep_d = dict(ep) if ep is not None else {}
+    primary = (ep_d.get("url_template") or "").strip() or "https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}"
+    urls = [
+        (primary
+         .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+         .replace("{param}", ep_d.get("term_param") or "uid")
+         .replace("{term}", urllib.parse.quote(uid)), 25),
+    ]
+    if "infoextracted.vercel.app" not in primary:
+        urls.append((f"https://infoextracted.vercel.app/accinfo?uid={urllib.parse.quote(uid)}", 6))
+
+    t0 = time.time()
+    last_err = "free fire account not found"
+    saw_not_found = False
+    for u, to in urls:
+        try:
+            resp = _get_num_session().get(u, headers={"Accept": "application/json"}, timeout=to)
+            try:
+                raw_json = resp.json()
+            except Exception:
+                last_err = f"upstream HTTP {resp.status_code}"
+                continue
+            norm = normalize_ff(raw_json, uid)
+            if norm:
+                return norm, round((time.time() - t0) * 1000, 1), None
+            if resp.status_code in (400, 404) or (isinstance(raw_json, dict) and raw_json.get("error")):
+                saw_not_found = True
+                last_err = "free fire account not found"
+            else:
+                last_err = f"upstream HTTP {resp.status_code}"
+        except Exception as e:
+            last_err = f"ff upstream error: {e}"
+    dt = round((time.time() - t0) * 1000, 1)
+    return None, dt, ("free fire account not found" if saw_not_found else last_err)
+
 def normalize_pak(upstream):
     """numpak upstream (sim-info-api) -> clean {count, records} style.
     Upstream ka apna developer/telegram/channel branding hata do —
@@ -3397,6 +3510,10 @@ def serve_api(slug):
         _vr = re.sub(r"[^A-Z0-9]", "", term.strip().upper())
         if len(_vr) >= 6:
             term = _vr
+    elif slug == "ff":
+        _fd = re.sub(r"\D", "", term.strip())
+        if _fd:
+            term = _fd
     elif slug in ("leak", "osint"):
         _s = term.strip()
         if "@" in _s:
@@ -3433,6 +3550,8 @@ def serve_api(slug):
         payload, dt, err = aadhr_lookup(ep, term)
     elif slug == "vehicle":
         payload, dt, err = vehicle_lookup(ep, term)
+    elif slug == "ff":
+        payload, dt, err = ff_lookup(ep, term)
     elif slug == "insta":
         # primary sahilxher + backup IG-meta scraper (upstream off ho to bhi response)
         payload, dt, err = fetch_insta_with_backup(ep, term)
@@ -3558,7 +3677,11 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 400, "Invalid OSINT query",
                                   "pass phone number, email, 12-digit Aadhaar, domain, IP, or username")
             return json_out(env, code)
-        if slug == "ff" and "http 404" in (err or "").lower():
+        if slug == "ff" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid Free Fire UID",
+                                  "use numeric Free Fire UID (5-15 digits), e.g. 1977753857")
+            return json_out(env, code)
+        if slug == "ff" and ("not found" in (err or "").lower() or "http 404" in (err or "").lower()):
             env, code = api_error(key_row, slug, 404, "Free Fire account not found",
                                   "no Free Fire account exists for this UID: " + term)
             return json_out(env, code)
