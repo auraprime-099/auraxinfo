@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Music Player · {{ developer }}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{min-height:100vh;background:radial-gradient(circle at 20% 10%,#1a2238,#090b12 65%);color:#eef2ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+  .wrap{max-width:780px;margin:0 auto}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+  .brand{font-weight:800;font-size:18px;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+  .nav a{color:#94a3b8;text-decoration:none;font-size:13px;margin-left:14px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06)}
+  .nav a:hover{color:#fff;background:rgba(255,255,255,.12)}
+  .searchbar{display:flex;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px;border-radius:18px;backdrop-filter:blur(16px);margin-bottom:22px}
+  .searchbar input{flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:15px;padding:8px 12px}
+  .searchbar button{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;border:none;border-radius:12px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer}
+  .searchbar button:hover{opacity:.92}
+  .now{display:flex;gap:20px;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:20px;margin-bottom:20px;flex-wrap:wrap}
+  .now img{width:132px;height:132px;border-radius:16px;object-fit:cover;background:#111827;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  .meta{flex:1;min-width:220px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;color:#60a5fa;background:rgba(59,130,246,.15);padding:3px 9px;border-radius:999px;margin-bottom:8px}
+  .meta h2{font-size:21px;line-height:1.25;margin-bottom:4px}
+  .meta p{color:#94a3b8;font-size:13px;margin-bottom:12px}
+  audio{width:100%;height:40px;border-radius:10px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:.15s}
+  .row:hover,.row.active{background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.4)}
+  .row img{width:46px;height:46px;border-radius:10px;object-fit:cover}
+  .row .info{flex:1;min-width:0}
+  .row .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .a{color:#94a3b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .d{font-size:12px;color:#94a3b8;font-family:monospace}
+  .msg{text-align:center;color:#94a3b8;padding:28px;background:rgba(255,255,255,.03);border-radius:16px}
+  .foot{text-align:center;margin-top:26px;font-size:12px;color:#64748b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">🎵 Instant Music Player</div>
+    <div class="nav">
+      <a href="/docs">API Docs</a>
+      <a href="/">Home</a>
+    </div>
+  </div>
+
+  <form class="searchbar" id="searchForm">
+    <input id="qInput" type="text" placeholder="Search any song or artist (e.g. Kesariya, Shape of You)..." value="{{ query or '' }}" autocomplete="off">
+    <button type="submit">▶ Play</button>
+  </form>
+
+  <div id="playerBox">
+    <div class="msg">Koi bhi gaana search karo — turant bajna start ho jayega!</div>
+  </div>
+  <div class="list" id="trackList"></div>
+
+  <div class="foot">API: <code>/api/music?key=YOUR_KEY&amp;term=SONG</code> &nbsp;|&nbsp; Direct Play: <code>/api/music/play?key=YOUR_KEY&amp;term=SONG</code> &nbsp;|&nbsp; {{ developer }}</div>
+</div>
+
+<script>
+const qInput = document.getElementById('qInput');
+const playerBox = document.getElementById('playerBox');
+const trackList = document.getElementById('trackList');
+let tracks = [];
+
+function esc(s){
+  return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function playTrack(idx){
+  const t = tracks[idx];
+  if(!t || !t.preview_url) return;
+  document.querySelectorAll('.row').forEach((el,i)=>el.classList.toggle('active', i===idx));
+  playerBox.innerHTML = `
+    <div class="now">
+      <img src="${esc(t.cover_url)}" alt="">
+      <div class="meta">
+        <span class="badge">NOW PLAYING · ${esc(t.genre||'Music')}</span>
+        <h2>${esc(t.title)}</h2>
+        <p>${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}</p>
+        <audio id="audioEl" controls autoplay src="${esc(t.preview_url)}"></audio>
+      </div>
+    </div>`;
+  const audio = document.getElementById('audioEl');
+  audio.play().catch(()=>{});
+  audio.onended = () => {
+    if(idx + 1 < tracks.length) playTrack(idx + 1);
+  };
+}
+
+async function doSearch(q){
+  if(!q || q.trim().length < 2) return;
+  history.replaceState(null, '', '/music?q=' + encodeURIComponent(q.trim()));
+  playerBox.innerHTML = '<div class="msg">Searching "' + esc(q) + '"...</div>';
+  trackList.innerHTML = '';
+  try{
+    const res = await fetch('/music/search?q=' + encodeURIComponent(q.trim()));
+    const data = await res.json();
+    if(!res.ok || !data.results || !data.results.length){
+      playerBox.innerHTML = '<div class="msg">' + esc(data.error || 'No playable song found') + '</div>';
+      return;
+    }
+    tracks = data.results.filter(x => x.preview_url);
+    if(!tracks.length){
+      playerBox.innerHTML = '<div class="msg">No audio preview available for this query.</div>';
+      return;
+    }
+    trackList.innerHTML = tracks.map((t, i) => `
+      <div class="row" onclick="playTrack(${i})">
+        <img src="${esc(t.cover_url)}" alt="">
+        <div class="info">
+          <div class="t">${esc(t.title)}</div>
+          <div class="a">${esc(t.artist)} · ${esc(t.album||'')}</div>
+        </div>
+        <div class="d">${esc(t.duration||'0:30')}</div>
+      </div>`).join('');
+    playTrack(0);
+  }catch(e){
+    playerBox.innerHTML = '<div class="msg">Search failed: ' + esc(e.message) + '</div>';
+  }
+}
+
+document.getElementById('searchForm').addEventListener('submit', e => {
+  e.preventDefault();
+  doSearch(qInput.value);
+});
+
+if(qInput.value.trim().length >= 2){
+  doSearch(qInput.value);
+}
+</script>
+</body>
+</html>
