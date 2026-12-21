@@ -326,21 +326,21 @@ def init_db():
         "WHERE slug='osint'")
     # migration: osint endpoint ka brand name — "OSINT Leak Pro"
     conn.execute("UPDATE endpoints SET name='OSINT Leak Pro' WHERE slug='osint' AND name!='OSINT Leak Pro'")
-    # migration: ff endpoint (auraffx OB56 Free Fire info API — keyless)
+    # migration: ff endpoint (user khud banai Free Fire info API — Vercel OB56 + auraffx fallback)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='ff'").fetchone():
         conn.execute(
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
             ("ff", "Free Fire Info", "🎮",
-             "https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}",
+             "https://infoextracted.vercel.app/accinfo?uid={term}",
              "", "uid", 17, now_iso()))
-    # force-fix: ff URL aur enabled ensure (old infoextracted URL band ho gaya)
+    # force-fix: ff URL aur enabled ensure
     conn.execute(
-        "UPDATE endpoints SET url_template='https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}',"
+        "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
         " term_param='uid', enabled=1 WHERE slug='ff'")
-    if not conn.execute("SELECT 1 FROM settings WHERE k='ff_v2_auraffx'").fetchone():
+    if not conn.execute("SELECT 1 FROM settings WHERE k='ff_v3_infoextracted'").fetchone():
         conn.execute("DELETE FROM cache WHERE slug='ff'")
-        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('ff_v2_auraffx','1')")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('ff_v3_infoextracted','1')")
     # migration: upi endpoint (Airtel paydigi unauth VPA verify — keyless)
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='upi'").fetchone():
         conn.execute(
@@ -2604,21 +2604,21 @@ def normalize_ff(raw, uid):
     }
 
 def ff_lookup(ep, term):
-    """Fast keep-alive Free Fire UID lookup (auraffx primary + infoextracted fallback)."""
+    """Fast keep-alive Free Fire UID lookup (user's infoextracted OB56 primary + auraffx fallback)."""
     uid = re.sub(r"\D", "", str(term or "").strip())
     if len(uid) < 5 or len(uid) > 15:
         return None, 0.0, "invalid free fire uid"
 
     ep_d = dict(ep) if ep is not None else {}
-    primary = (ep_d.get("url_template") or "").strip() or "https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={term}"
+    primary = (ep_d.get("url_template") or "").strip() or "https://infoextracted.vercel.app/accinfo?uid={term}"
     urls = [
         (primary
          .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
          .replace("{param}", ep_d.get("term_param") or "uid")
-         .replace("{term}", urllib.parse.quote(uid)), 25),
+         .replace("{term}", urllib.parse.quote(uid)), 18),
     ]
-    if "infoextracted.vercel.app" not in primary:
-        urls.append((f"https://infoextracted.vercel.app/accinfo?uid={urllib.parse.quote(uid)}", 6))
+    if "auraffxserverinfocheckerapi.onrender.com" not in primary:
+        urls.append((f"https://auraffxserverinfocheckerapi.onrender.com/api/player?uid={urllib.parse.quote(uid)}", 18))
 
     t0 = time.time()
     last_err = "free fire account not found"
