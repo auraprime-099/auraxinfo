@@ -12,27 +12,35 @@
   .brand{font-weight:800;font-size:18px;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
   .nav a{color:#94a3b8;text-decoration:none;font-size:13px;margin-left:14px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06)}
   .nav a:hover{color:#fff;background:rgba(255,255,255,.12)}
-  .searchbar{display:flex;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px;border-radius:18px;backdrop-filter:blur(16px);margin-bottom:22px}
+  .searchbar{display:flex;gap:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px;border-radius:18px;backdrop-filter:blur(16px);margin-bottom:16px}
   .searchbar input{flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:15px;padding:8px 12px}
   .searchbar button{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;border:none;border-radius:12px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer}
   .searchbar button:hover{opacity:.92}
+  .tabs{display:none;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .tab{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#cbd5e1;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer}
+  .tab.active{background:rgba(59,130,246,.22);border-color:#60a5fa;color:#fff}
   .now{display:flex;gap:20px;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:20px;margin-bottom:20px;flex-wrap:wrap}
   .now img{width:132px;height:132px;border-radius:16px;object-fit:cover;background:#111827;box-shadow:0 12px 30px rgba(0,0,0,.45)}
   .meta{flex:1;min-width:220px}
   .badge{display:inline-block;font-size:11px;font-weight:700;color:#60a5fa;background:rgba(59,130,246,.15);padding:3px 9px;border-radius:999px;margin-bottom:8px}
+  .badge.full{color:#34d399;background:rgba(16,185,129,.16)}
   .meta h2{font-size:21px;line-height:1.25;margin-bottom:4px}
   .meta p{color:#94a3b8;font-size:13px;margin-bottom:12px}
   audio{width:100%;height:40px;border-radius:10px}
+  iframe.ytframe{width:100%;aspect-ratio:16/9;border:none;border-radius:16px;background:#000}
   .list{display:flex;flex-direction:column;gap:8px}
   .row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:.15s}
   .row:hover,.row.active{background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.4)}
-  .row img{width:46px;height:46px;border-radius:10px;object-fit:cover}
+  .row img{width:46px;height:46px;border-radius:10px;object-fit:cover;background:#111827}
   .row .info{flex:1;min-width:0}
   .row .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row .a{color:#94a3b8;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .row .d{font-size:12px;color:#94a3b8;font-family:monospace}
+  .row .d{font-size:12px;color:#94a3b8;font-family:monospace;white-space:nowrap}
+  .pill{font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px;font-weight:700}
+  .pill.full{background:rgba(16,185,129,.18);color:#34d399}
+  .pill.prev{background:rgba(245,158,11,.15);color:#fbbf24}
   .msg{text-align:center;color:#94a3b8;padding:28px;background:rgba(255,255,255,.03);border-radius:16px}
-  .foot{text-align:center;margin-top:26px;font-size:12px;color:#64748b}
+  .foot{text-align:center;margin-top:26px;font-size:12px;color:#64748b;line-height:1.6}
 </style>
 </head>
 <body>
@@ -46,12 +54,14 @@
   </div>
 
   <form class="searchbar" id="searchForm">
-    <input id="qInput" type="text" placeholder="Search any song or artist (e.g. Kesariya, Shape of You)..." value="{{ query or '' }}" autocomplete="off">
+    <input id="qInput" type="text" placeholder="Search any song or artist (e.g. Kesariya, Apna Bana Le)..." value="{{ query or '' }}" autocomplete="off">
     <button type="submit">▶ Play</button>
   </form>
 
+  <div class="tabs" id="modeTabs"></div>
+
   <div id="playerBox">
-    <div class="msg">Koi bhi gaana search karo — turant bajna start ho jayega!</div>
+    <div class="msg">Koi bhi gaana search karo — full song ya preview turant bajna start ho jayega!</div>
   </div>
   <div class="list" id="trackList"></div>
 
@@ -60,32 +70,89 @@
 
 <script>
 const qInput = document.getElementById('qInput');
+const modeTabs = document.getElementById('modeTabs');
 const playerBox = document.getElementById('playerBox');
 const trackList = document.getElementById('trackList');
-let tracks = [];
+let lastData = null;
+let activeMode = 'full';
+let activeTracks = [];
 
 function esc(s){
   return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-function playTrack(idx){
-  const t = tracks[idx];
-  if(!t || !t.preview_url) return;
+function renderTabs(){
+  if(!lastData){ modeTabs.style.display='none'; return; }
+  const fullLen = (lastData.full_results||[]).length;
+  const prevLen = (lastData.results||[]).length;
+  const ytLen = (lastData.youtube_results||[]).length;
+  const btns = [];
+  if(fullLen) btns.push(`<button class="tab ${activeMode==='full'?'active':''}" onclick="switchMode('full')">🔊 Full Song (${fullLen})</button>`);
+  if(prevLen) btns.push(`<button class="tab ${activeMode==='preview'?'active':''}" onclick="switchMode('preview')">🎧 Official 30s Preview (${prevLen})</button>`);
+  if(ytLen) btns.push(`<button class="tab ${activeMode==='youtube'?'active':''}" onclick="switchMode('youtube')">▶ YouTube Full (${ytLen})</button>`);
+  modeTabs.innerHTML = btns.join('');
+  modeTabs.style.display = btns.length ? 'flex' : 'none';
+}
+
+function switchMode(m){
+  activeMode = m;
+  renderTabs();
+  if(m === 'youtube'){
+    activeTracks = lastData.youtube_results || [];
+    trackList.innerHTML = activeTracks.map((t, i) => `
+      <div class="row" onclick="playYoutube(${i})">
+        <img src="${esc(t.cover_url)}" alt="">
+        <div class="info">
+          <div class="t">${esc(t.title)}</div>
+          <div class="a">${esc(t.channel||'YouTube')}</div>
+        </div>
+        <div class="d"><span class="pill full">FULL YT</span></div>
+      </div>`).join('');
+    playYoutube(0);
+    return;
+  }
+  activeTracks = (m === 'full') ? (lastData.full_results || []) : (lastData.results || []);
+  trackList.innerHTML = activeTracks.map((t, i) => `
+    <div class="row" onclick="playTrack(${i})">
+      <img src="${esc(t.cover_url || lastData.cover_url || '')}" alt="">
+      <div class="info">
+        <div class="t">${esc(t.title)}</div>
+        <div class="a">${esc(t.artist||'Unknown')}${t.album ? ' · ' + esc(t.album) : ''}</div>
+      </div>
+      <div class="d">${esc(t.duration||'0:30')}${t.is_full ? '<span class="pill full">FULL</span>' : '<span class="pill prev">30s</span>'}</div>
+    </div>`).join('');
+  playTrack(0);
+}
+
+function playYoutube(idx){
+  const t = activeTracks[idx];
+  if(!t || !t.youtube_embed_url) return;
   document.querySelectorAll('.row').forEach((el,i)=>el.classList.toggle('active', i===idx));
+  playerBox.innerHTML = `<div class="now"><iframe class="ytframe" src="${esc(t.youtube_embed_url)}" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>`;
+}
+
+function playTrack(idx){
+  const t = activeTracks[idx];
+  const src = t && (t.full_stream_url || t.stream_url || t.preview_url);
+  if(!t || !src) return;
+  document.querySelectorAll('.row').forEach((el,i)=>el.classList.toggle('active', i===idx));
+  const badge = t.is_full
+    ? `<span class="badge full">FULL TRACK · ${esc(t.duration||'Full')} · Audius</span>`
+    : `<span class="badge">30s STUDIO PREVIEW · Apple Music</span>`;
   playerBox.innerHTML = `
     <div class="now">
-      <img src="${esc(t.cover_url)}" alt="">
+      <img src="${esc(t.cover_url || (lastData && lastData.cover_url) || '')}" alt="">
       <div class="meta">
-        <span class="badge">NOW PLAYING · ${esc(t.genre||'Music')}</span>
+        ${badge}
         <h2>${esc(t.title)}</h2>
-        <p>${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}</p>
-        <audio id="audioEl" controls autoplay src="${esc(t.preview_url)}"></audio>
+        <p>${esc(t.artist||'')}${t.album ? ' · ' + esc(t.album) : ''}</p>
+        <audio id="audioEl" controls autoplay src="${esc(src)}"></audio>
       </div>
     </div>`;
   const audio = document.getElementById('audioEl');
   audio.play().catch(()=>{});
   audio.onended = () => {
-    if(idx + 1 < tracks.length) playTrack(idx + 1);
+    if(idx + 1 < activeTracks.length) playTrack(idx + 1);
   };
 }
 
@@ -94,28 +161,21 @@ async function doSearch(q){
   history.replaceState(null, '', '/music?q=' + encodeURIComponent(q.trim()));
   playerBox.innerHTML = '<div class="msg">Searching "' + esc(q) + '"...</div>';
   trackList.innerHTML = '';
+  modeTabs.style.display = 'none';
   try{
     const res = await fetch('/music/search?q=' + encodeURIComponent(q.trim()));
     const data = await res.json();
-    if(!res.ok || !data.results || !data.results.length){
+    const hasFull = data.full_results && data.full_results.length;
+    const hasPrev = data.results && data.results.length;
+    const hasYt = data.youtube_results && data.youtube_results.length;
+    if(!res.ok || (!hasFull && !hasPrev && !hasYt)){
       playerBox.innerHTML = '<div class="msg">' + esc(data.error || 'No playable song found') + '</div>';
       return;
     }
-    tracks = data.results.filter(x => x.preview_url);
-    if(!tracks.length){
-      playerBox.innerHTML = '<div class="msg">No audio preview available for this query.</div>';
-      return;
-    }
-    trackList.innerHTML = tracks.map((t, i) => `
-      <div class="row" onclick="playTrack(${i})">
-        <img src="${esc(t.cover_url)}" alt="">
-        <div class="info">
-          <div class="t">${esc(t.title)}</div>
-          <div class="a">${esc(t.artist)} · ${esc(t.album||'')}</div>
-        </div>
-        <div class="d">${esc(t.duration||'0:30')}</div>
-      </div>`).join('');
-    playTrack(0);
+    lastData = data;
+    if(hasYt) switchMode('youtube');
+    else if(hasFull) switchMode('full');
+    else switchMode('preview');
   }catch(e){
     playerBox.innerHTML = '<div class="msg">Search failed: ' + esc(e.message) + '</div>';
   }
