@@ -14,6 +14,7 @@ import urllib.request
 import urllib.parse
 import base64
 import threading
+import queue
 from functools import wraps
 from datetime import datetime, timedelta
 
@@ -172,8 +173,8 @@ def db():
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=15000")
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")   # fast commits (WAL ke saath safe)
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-16000")
     return conn
 
 SCHEMA = """
@@ -261,7 +262,11 @@ CREATE TABLE IF NOT EXISTS cache(
 
 def init_db():
     conn = db()
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
     conn.executescript(SCHEMA)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_created ON logs(created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_logs_key ON logs(key_id)")
     # seed endpoints
     if conn.execute("SELECT COUNT(*) c FROM endpoints").fetchone()["c"] == 0:
         rows = [
@@ -523,10 +528,10 @@ def get_setting(k, d=""):
     return d
 
 # ------------------------------------------------------------ L1 memo cache
-# in-process response cache (15 min, max 400) — DB cache iska L2 hai
+# in-process response cache (15 min, max 2000) — DB cache iska L2 hai
 _MEMCACHE = {}
 _MEMCACHE_TTL = 900
-_MEMCACHE_MAX = 400
+_MEMCACHE_MAX = 2000
 
 def memcache_get(k):
     v = _MEMCACHE.get(k)
@@ -575,14 +580,58 @@ def cache_get(slug, term):
         pass
     return None
 
+_DB_WRITE_Q = queue.Queue(maxsize=4096)
+_DB_WRITER_STARTED = False
+_DB_WRITER_LOCK = threading.Lock()
+
+def _db_writer_loop():
+    while True:
+        item = _DB_WRITE_Q.get()
+        batch = [item]
+        while len(batch) < 64:
+            try:
+                batch.append(_DB_WRITE_Q.get_nowait())
+            except queue.Empty:
+                break
+        try:
+            conn = db()
+            for kind, args in batch:
+                try:
+                    if kind == "cache":
+                        conn.execute(
+                            "INSERT INTO cache(slug,term,payload,created_at) VALUES(?,?,?,?) "
+                            "ON CONFLICT(slug,term) DO UPDATE SET payload=excluded.payload, created_at=excluded.created_at",
+                            args,
+                        )
+                    elif kind == "log":
+                        conn.execute(
+                            "INSERT INTO logs(key_id,key_string,endpoint,term,status_code,success,response_time,message,"
+                            "response_preview,ip,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                            args,
+                        )
+                except Exception:
+                    pass
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+        for _ in batch:
+            _DB_WRITE_Q.task_done()
+
+def _ensure_db_writer():
+    global _DB_WRITER_STARTED
+    if _DB_WRITER_STARTED:
+        return
+    with _DB_WRITER_LOCK:
+        if not _DB_WRITER_STARTED:
+            threading.Thread(target=_db_writer_loop, daemon=True).start()
+            _DB_WRITER_STARTED = True
+
 def cache_put(slug, term, payload):
+    """Non-blocking background L2 SQLite cache write so HTTP response returns immediately."""
     try:
-        conn = db()
-        conn.execute(
-            "INSERT INTO cache(slug,term,payload,created_at) VALUES(?,?,?,?) "
-            "ON CONFLICT(slug,term) DO UPDATE SET payload=excluded.payload, created_at=excluded.created_at",
-            (slug, term, json.dumps(payload, ensure_ascii=False), now_iso()))
-        conn.commit(); conn.close()
+        _ensure_db_writer()
+        _DB_WRITE_Q.put_nowait(("cache", (slug, term, json.dumps(payload, ensure_ascii=False), now_iso())))
     except Exception:
         pass
 
@@ -1401,17 +1450,30 @@ def domain_lookup(term):
     return payload, round((time.time() - t0) * 1000, 1), None
 
 # ------------------------------------------------------------------- helpers
-def get_endpoint(slug):
+_EP_CACHE = {"ts": 0.0, "by_slug": {}, "list": []}
+_EP_CACHE_TTL = 60.0
+
+def _invalidate_ep_cache():
+    _EP_CACHE["ts"] = 0.0
+
+def _load_ep_cache():
+    now = time.time()
+    if now - _EP_CACHE["ts"] < _EP_CACHE_TTL and _EP_CACHE["list"]:
+        return
     conn = db()
-    row = conn.execute("SELECT * FROM endpoints WHERE slug=?", (slug,)).fetchone()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM endpoints ORDER BY sort_order, id").fetchall()]
     conn.close()
-    return row
+    _EP_CACHE["list"] = rows
+    _EP_CACHE["by_slug"] = {r["slug"]: r for r in rows}
+    _EP_CACHE["ts"] = now
+
+def get_endpoint(slug):
+    _load_ep_cache()
+    return _EP_CACHE["by_slug"].get(slug)
 
 def all_endpoints():
-    conn = db()
-    rows = conn.execute("SELECT * FROM endpoints ORDER BY sort_order, id").fetchall()
-    conn.close()
-    return rows
+    _load_ep_cache()
+    return _EP_CACHE["list"]
 
 def get_key_raw(key):
     if not key:
@@ -1467,16 +1529,19 @@ def register_hit(key_row):
     return {"total_hits": k["total_hits"] if k else key_row["total_hits"], "capped": capped}
 
 def add_log(key_row, endpoint, term, status_code, success, rtime, message="", preview=""):
-    conn = db()
-    conn.execute(
-        "INSERT INTO logs(key_id,key_string,endpoint,term,status_code,success,response_time,message,"
-        "response_preview,ip,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        (key_row["id"] if key_row else None,
-         key_row["key"] if key_row else "",
-         endpoint, (term or "")[:120], status_code, 1 if success else 0, rtime,
-         message[:300], (preview or "")[:600],
-         request.headers.get("X-Forwarded-For", request.remote_addr or ""), now_iso()))
-    conn.commit(); conn.close()
+    """Non-blocking background request log write."""
+    args = (
+        key_row["id"] if key_row else None,
+        key_row["key"] if key_row else "",
+        endpoint, (term or "")[:120], status_code, 1 if success else 0, rtime,
+        message[:300], (preview or "")[:600],
+        request.headers.get("X-Forwarded-For", request.remote_addr or ""), now_iso(),
+    )
+    try:
+        _ensure_db_writer()
+        _DB_WRITE_Q.put_nowait(("log", args))
+    except Exception:
+        pass
 
 def log_login_attempt(username, role, status):
     conn = db()
@@ -1818,13 +1883,19 @@ def _breach_hudsonrock(kind, query, timeout=9):
         **({"note": f"pehle {CAP_REC} records dikhaye (total {len(stealers)} mila)"} if len(stealers) > CAP_REC else {}),
     }
 
-def _racksuwn_osint(query, timeout=11):
-    """racksuwn multi-purpose OSINT/mobile DB helper."""
+_RACKSUWN_COOL_UNTIL = 0.0
+
+def _racksuwn_osint(query, timeout=4):
+    """racksuwn multi-purpose OSINT/mobile DB helper with cooldown on 503/timeout."""
+    global _RACKSUWN_COOL_UNTIL
+    if time.time() < _RACKSUWN_COOL_UNTIL:
+        return None
     d = _osint_get_json(
         "https://racksuwn.vercel.app/search/key-aura/any?q=" + urllib.parse.quote(query),
         timeout=timeout,
     )
-    if d is None:
+    if d is None or (isinstance(d, dict) and d.get("success") is False):
+        _RACKSUWN_COOL_UNTIL = time.time() + 600
         return None
     out = normalize_num(d, query)
     recs = out.get("records") or []
@@ -1856,7 +1927,7 @@ def _vtrosint_osint(t10, timeout=12):
 
 _LEAK_DEEP_COOL_UNTIL = 0.0
 
-def _deeposint_leak_fetch(ep, query, timeout=18):
+def _deeposint_leak_fetch(ep, query, timeout=10):
     """Fetch deeposint upstream and strip upstream branding/cache fields."""
     global _LEAK_DEEP_COOL_UNTIL
     if time.time() < _LEAK_DEEP_COOL_UNTIL:
@@ -2177,7 +2248,11 @@ def _get_num_session():
     global _NUM_SESSION
     if _NUM_SESSION is None:
         import requests
+        from requests.adapters import HTTPAdapter
         s = requests.Session()
+        adapter = HTTPAdapter(pool_connections=32, pool_maxsize=64)
+        s.mount("https://", adapter)
+        s.mount("http://", adapter)
         s.headers.update({
             "User-Agent": "Mozilla/5.0 (AuraOSINT-Hub/1.0)",
             "Accept": "application/json",
@@ -2808,50 +2883,41 @@ def tg_fetch_url(ep, sterm):
         return None, round((time.time() - t0) * 1000, 1), f"tg fetch error: {e}"
 
 def fetch_upstream(ep, term):
-    """Call upstream URL template, return (parsed_json_or_None, elapsed_ms, error_text)."""
+    """Call upstream URL template via pooled HTTP keep-alive session, return (parsed_json_or_None, elapsed_ms, error_text)."""
     sterm = term.strip()
     if (ep["slug"] or "") == "tg" and not sterm.lstrip("@").isdigit() and not sterm.startswith("@"):
-        sterm = "@" + sterm  # naya supabase upstream ko @username chahiye
+        sterm = "@" + sterm
     url = (ep["url_template"]
            .replace("{upstream_key}", urllib.parse.quote(ep["upstream_key"] or ""))
            .replace("{param}", resolve_term_param(ep, sterm))
            .replace("{term}", urllib.parse.quote(sterm)))
     headers = {"User-Agent": "Mozilla/5.0 (AuraOSINT-Hub/1.0)", "Accept": "application/json",
                "Accept-Language": "en-US,en;q=0.9"}
-    req = urllib.request.Request(url, headers=headers)
     t0 = time.time()
     timeout = 8 if ep["slug"] == "tg" else (20 if ep["slug"] in ("insta", "osint") else 15)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", "replace")
+        resp = _get_num_session().get(url, headers=headers, timeout=(6, timeout))
         dt = round((time.time() - t0) * 1000, 1)
+        raw = resp.text
+        if resp.status_code >= 400:
+            try:
+                parsed_body = json.loads(raw)
+            except Exception:
+                parsed_body = None
+            uerr = upstream_error_text(parsed_body) if parsed_body is not None else None
+            return None, dt, uerr or f"upstream HTTP {resp.status_code}"
         if ep["slug"] == "snap":
-            # snapchat public page HTML -> hamara scraper payload deta hai
             spayload = snap_payload_from_html(raw, term)
             return (spayload, dt, None) if spayload else \
                    (None, dt, "Snapchat profile not found")
         if ep["slug"] == "pincode":
-            # pincode page HTML deta hai (Livewire) — chunks parse karke records nikaalo
             recs = parse_pincode_html(raw)
             return (pincode_payload(term, recs), dt, None) if recs else \
                    ({"pincode": term, "total": 0, "records": []}, dt, None)
         try:
             return json.loads(raw), dt, None
         except Exception:
-            # upstream ne JSON ki jagah HTML/text bheja (site moved / error page)
             return None, dt, "upstream returned non-JSON response (site changed or down)"
-    except urllib.error.HTTPError as e:
-        dt = round((time.time() - t0) * 1000, 1)
-        try:
-            body = e.read().decode("utf-8", "replace")
-        except Exception:
-            body = ""
-        try:
-            parsed_body = json.loads(body)
-        except Exception:
-            parsed_body = None
-        uerr = upstream_error_text(parsed_body) if parsed_body is not None else None
-        return None, dt, uerr or f"upstream HTTP {e.code}"
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"upstream error: {e}"
 
@@ -2879,21 +2945,19 @@ def upi_verify_vpa(vpa, sweep=False):
                "channel-id": "WEB_UNAUTH", "Origin": "https://www.airtel.in",
                "Referer": "https://www.airtel.in/"}
     for attempt in range(2):
-        req = urllib.request.Request(
-            "https://paydigi.airtel.in/web/pg-service/v1/validate/vpa/" + urllib.parse.quote(vpa),
-            headers=headers)
+        u = "https://paydigi.airtel.in/web/pg-service/v1/validate/vpa/" + urllib.parse.quote(vpa)
         try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                return json.loads(resp.read().decode("utf-8", "replace")).get("data"), ms(), None
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
+            resp = _get_num_session().get(u, headers=headers, timeout=(5, 12))
+            if resp.status_code == 429:
                 if sweep:
                     return None, ms(), "rate-limited (429)"
                 if attempt == 0:
-                    time.sleep(5)  # single verify — zyada saans leke retry
+                    time.sleep(5)
                     continue
                 return None, ms(), "upstream rate-limited (429)"
-            return None, ms(), f"upi upstream HTTP {e.code}"
+            if resp.status_code >= 400:
+                return None, ms(), f"upi upstream HTTP {resp.status_code}"
+            return (resp.json() or {}).get("data"), ms(), None
         except Exception as e:
             return None, ms(), f"upi upstream error: {e}"
     return None, ms(), "upstream rate-limited (429)"
@@ -4270,6 +4334,7 @@ def ep_create():
                   f.get("url_template") or "", f.get("upstream_key") or "",
                   f.get("term_param") or "term", 500, now_iso()))
     conn.commit(); conn.close()
+    _invalidate_ep_cache()
     flash(f"Endpoint /api/{slug} created.", "success")
     return redirect(url_for("admin_endpoints"))
 
@@ -4282,6 +4347,7 @@ def ep_update(eid):
                  (f.get("name"), f.get("emoji"), f.get("url_template"),
                   f.get("upstream_key"), eid))
     conn.commit(); conn.close()
+    _invalidate_ep_cache()
     return jsonify(ok=True)
 
 @app.route("/admin/endpoints/<int:eid>/toggle", methods=["POST"])
@@ -4292,6 +4358,7 @@ def ep_toggle(eid):
     conn.commit()
     row = conn.execute("SELECT enabled FROM endpoints WHERE id=?", (eid,)).fetchone()
     conn.close()
+    _invalidate_ep_cache()
     return jsonify(ok=True, enabled=bool(row["enabled"]) if row else None)
 
 @app.route("/admin/endpoints/<int:eid>/delete", methods=["POST"])
@@ -4300,6 +4367,7 @@ def ep_delete(eid):
     conn = db()
     conn.execute("DELETE FROM endpoints WHERE id=?", (eid,))
     conn.commit(); conn.close()
+    _invalidate_ep_cache()
     return jsonify(ok=True)
 
 @app.route("/admin/endpoints/<int:eid>/test", methods=["POST"])
@@ -4326,6 +4394,7 @@ def ep_bulk():
     elif action == "disable_all":
         conn.execute("UPDATE endpoints SET enabled=0")
     conn.commit(); conn.close()
+    _invalidate_ep_cache()
     return jsonify(ok=True)
 
 # ---------------------------------------------------------------- logs admin
