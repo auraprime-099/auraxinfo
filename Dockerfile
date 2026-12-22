@@ -14,4 +14,4 @@ COPY . .
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["sh", "-c", "gunicorn app:app --workers 2 --timeout 120 --bind 0.0.0.0:$PORT"]
+CMD ["sh", "-c", "gunicorn app:app --workers 2 --worker-class gthread --threads 8 --timeout 120 --bind 0.0.0.0:$PORT"]
