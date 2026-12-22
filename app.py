@@ -2248,7 +2248,7 @@ def num_lookup(ep, term):
            .replace("{term}", urllib.parse.quote(clean_term)))
     t0 = time.time()
     try:
-        resp = _get_num_session().get(url, timeout=25)
+        resp = _get_num_session().get(url, timeout=(10, 45))
         dt = round((time.time() - t0) * 1000, 1)
         try:
             raw_json = resp.json()
@@ -3642,9 +3642,9 @@ def serve_api(slug):
         if slug in ("num", "osint") and (payload is None or (
                 isinstance(payload, dict) and (payload.get("success") is False
                                                or payload.get("status") is False))):
-            # keyed upstream mara (key expire / upstream error) — keyless leak-DB backup try karo
+            # keyed upstream mara (key expire / upstream error) — keyless leak-DB backup try karo (agar time bacha ho)
             t10 = re.sub(r"\D", "", term.strip())[-10:]
-            if re.fullmatch(r"[6-9]\d{9}", t10):
+            if re.fullmatch(r"[6-9]\d{9}", t10) and (dt or 0) < 18000:
                 fb, fbd = leak_fallback_direct(t10)
                 if fb:
                     payload = fb
