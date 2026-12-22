@@ -142,7 +142,7 @@ def _sync_to_mongo_worker():
     except Exception as e:
         etxt = str(e)
         if "quota" in etxt.lower() or "8000" in etxt:
-            _mongo_quota_until = time.time() + 1800
+            _mongo_quota_until = time.time() + 21600
         print("[MONGO SYNC TO ERROR]", etxt[:220], flush=True)
     finally:
         _mongo_sync_running = False
@@ -4611,7 +4611,7 @@ def admin_vehicle_archive_export():
 
 @app.after_request
 def _mongo_auto_sync(response):
-    if request.method in ("POST", "PUT", "DELETE", "PATCH") or request.path.startswith("/api/"):
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         try:
             sync_to_mongo()
         except Exception:
