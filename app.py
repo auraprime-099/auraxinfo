@@ -265,8 +265,8 @@ def init_db():
     # seed endpoints
     if conn.execute("SELECT COUNT(*) c FROM endpoints").fetchone()["c"] == 0:
         rows = [
-            ("num",    "Number Info",       "📱", "https://racksuwn.vercel.app/search/key-aura/any?q={term}",
-             "", "q", 1),
+            ("num",    "Number Info",       "📱", "https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}",
+             "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P", "q", 1),
             ("tg",     "TG to Number",      "📞", "https://jgvicvhgfwcfndgookul.supabase.co/functions/v1/bot-api?key={upstream_key}&tool=telegramtonumber&term={term}",
              "CODERPETRO", "term", 2),
             ("numpak", "Pakistan Number",   "🇵🇰", "http://wasifali.biz.id/public_apis/sim-info-api.php?search={term}",
@@ -300,12 +300,15 @@ def init_db():
              "https://openrouter.ai/api/v1/images",
              base64.b64decode("c2stb3ItdjEtMzA5ZGViNzdmZjI1YjcwOTkxYTEyNjJkNDViZjg2YjRjMzQ0YThmMDI4YTdjYWJiYTM4YzE2MzZkNzQ1OWRmMw==").decode(),
              "prompt", 14, now_iso()))
-    # migration: num endpoint -> racksuwn.vercel.app
-    conn.execute(
-        "UPDATE endpoints SET url_template=?, upstream_key='', term_param='q' "
-        "WHERE slug='num' AND url_template LIKE '%uersxinfo.in%'",
-        ("https://racksuwn.vercel.app/search/key-aura/any?q={term}",),
-    )
+    # migration: num endpoint -> jamesxlegend.dpdns.org
+    if not conn.execute("SELECT 1 FROM settings WHERE k='num_v2_jamesxlegend'").fetchone():
+        conn.execute(
+            "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='q', enabled=1 WHERE slug='num'",
+            ("https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}",
+             "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P"),
+        )
+        conn.execute("DELETE FROM cache WHERE slug='num'")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('num_v2_jamesxlegend','1')")
     # migration: aadhr endpoint -> vtrosint.dpdns.org
     conn.execute(
         "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='id' "
@@ -2184,8 +2187,8 @@ def _get_num_session():
     return _NUM_SESSION
 
 def normalize_num(upstream, term):
-    """racksuwn/mobile upstream -> clean AuraXInfo style:
-    {query, total, records:[...]} with dedup and cleaned address."""
+    """Mobile upstream -> clean AuraXInfo style:
+    {query, total, records:[...]} with dedup, alt_mobile/aadhaar mapping, and cleaned address."""
     if not isinstance(upstream, dict):
         return {"query": term, "total": 0, "records": []}
     raw_list = upstream.get("data")
@@ -2196,21 +2199,29 @@ def normalize_num(upstream, term):
     for item in raw_list:
         if not isinstance(item, dict):
             continue
+        if item.get("error") and not (item.get("mobile") or item.get("name")):
+            continue
         addr = item.get("address")
         if isinstance(addr, str):
             addr = re.sub(r"\s*!+\s*", ", ", addr).strip(" ,")
             addr = re.sub(r",\s*,+", ", ", addr)
+        circle = item.get("circle")
+        if isinstance(circle, str):
+            circle = re.sub(r"\s*!+\s*", ", ", circle).strip(" ,")
+            circle = re.sub(r",\s*,+", ", ", circle)
+        alt_val = item.get("alt") if item.get("alt") is not None else item.get("alt_mobile")
+        id_val = item.get("id") if item.get("id") is not None else (item.get("aadhaar") or item.get("document_number"))
         rec = {
             "mobile": str(item.get("mobile") or "").strip() or None,
             "name": str(item.get("name") or "").strip() or None,
             "fname": str(item.get("fname") or item.get("father_name") or "").strip() or None,
             "address": addr or None,
-            "alt": (str(item.get("alt") or "").strip() or None) if item.get("alt") else None,
-            "circle": str(item.get("circle") or "").strip() or None,
-            "id": str(item.get("id") or "").strip() or None,
+            "alt": (str(alt_val).strip() or None) if alt_val else None,
+            "circle": (str(circle).strip() or None) if circle else None,
+            "id": (str(id_val).strip() or None) if id_val else None,
             "email": (str(item.get("email") or "").strip() or None) if item.get("email") else None,
         }
-        sig = (rec["mobile"], rec["name"], rec["fname"], rec["address"], rec["circle"], rec["id"])
+        sig = (rec["mobile"], rec["name"], rec["fname"], rec["address"], rec["alt"], rec["circle"], rec["id"])
         if sig in seen:
             continue
         seen.add(sig)
@@ -2218,7 +2229,7 @@ def normalize_num(upstream, term):
     return {"query": term, "total": len(records), "records": records}
 
 def num_lookup(ep, term):
-    """Fast keep-alive lookup for Number Info."""
+    """Keep-alive lookup for Number Info."""
     digits = re.sub(r"\D", "", str(term or "").strip())
     if re.fullmatch(r"(91|0)?[6-9]\d{9}", digits):
         clean_term = digits[-10:]
@@ -2227,14 +2238,17 @@ def num_lookup(ep, term):
     else:
         return None, 0.0, "invalid phone number format"
 
-    tpl = (ep["url_template"] or "").strip() or "https://racksuwn.vercel.app/search/key-aura/any?q={term}"
+    tpl = (ep["url_template"] or "").strip() or "https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}"
+    ukey = (ep["upstream_key"] or "").strip()
+    if "jamesxlegend.dpdns.org" in tpl and not ukey:
+        ukey = "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P"
     url = (tpl
-           .replace("{upstream_key}", urllib.parse.quote(ep["upstream_key"] or ""))
+           .replace("{upstream_key}", urllib.parse.quote(ukey))
            .replace("{param}", ep["term_param"] or "q")
            .replace("{term}", urllib.parse.quote(clean_term)))
     t0 = time.time()
     try:
-        resp = _get_num_session().get(url, timeout=10)
+        resp = _get_num_session().get(url, timeout=25)
         dt = round((time.time() - t0) * 1000, 1)
         try:
             raw_json = resp.json()
@@ -2243,10 +2257,10 @@ def num_lookup(ep, term):
         if resp.status_code == 404 or (isinstance(raw_json, dict) and raw_json.get("status") == "not_found"):
             return {"query": clean_term, "total": 0, "records": []}, dt, None
         if resp.status_code >= 400:
-            msg = raw_json.get("message") if isinstance(raw_json, dict) else ""
+            msg = raw_json.get("message") or raw_json.get("error") if isinstance(raw_json, dict) else ""
             return None, dt, msg or f"upstream HTTP {resp.status_code}"
-        if isinstance(raw_json, dict) and (raw_json.get("success") is False or raw_json.get("status") in (False, "error", "service_unavailable")):
-            return None, dt, raw_json.get("message") or "upstream error"
+        if isinstance(raw_json, dict) and (raw_json.get("ok") is False or raw_json.get("success") is False or raw_json.get("status") in (False, "error", "service_unavailable")):
+            return None, dt, raw_json.get("message") or raw_json.get("error") or "upstream error"
         return normalize_num(raw_json, clean_term), dt, None
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"num upstream error: {e}"
