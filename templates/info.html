@@ -1,65 +1,242 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Info · {{ developer }}</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Info | {{ developer }}</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#bdcde6;--line:#86cfff29;--ice:#83dfff}
+body{margin:0;background:#01071a;color:#f8faff;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+.wrap{width:min(1080px,92%);margin:auto;padding-bottom:32px}
+
+.back{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse 46% 72% at 0 8%,#00439999,transparent),radial-gradient(ellipse 45% 72% at 100% 30%,#00338dcc,transparent),radial-gradient(ellipse 65% 52% at 50% -12%,#0b326b,transparent),#01071a}
+.back:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 4%,#158fff18 10%,transparent 18%,#0066ff15 24%,transparent 34%,transparent 70%,#0066ff22 78%,transparent 84%,#28baff16 92%,transparent);-webkit-mask-image:linear-gradient(black,transparent 85%);mask-image:linear-gradient(black,transparent 85%)}
+#rain{position:absolute;inset:0;overflow:hidden;opacity:.92;-webkit-mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black);mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black)}
+.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);width:25%;background:var(--strip) repeat-y top left/100% 540px;animation:flow var(--speed) linear var(--delay) infinite}
+@keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
+body.paused .signal{animation-play-state:paused}
+
+.glass,.pill{position:relative;background:linear-gradient(125deg,#ffffff16,transparent 35%,#ffffff05 70%,#ffffff0e),#051329b0;backdrop-filter:blur(28px) saturate(145%);-webkit-backdrop-filter:blur(28px) saturate(145%);border:1px solid #86cfff2e;box-shadow:inset 0 1px 2px #afdfff2b,inset 0 -1px 1px #ffffff12,0 15px 36px #0004}
+.glass:before{content:"";position:absolute;pointer-events:none;inset:-1px;padding:1px;border-radius:inherit;background:linear-gradient(130deg,#ffffff85,transparent 22%,transparent 74%,#86cfff66);-webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+
+.row,header,.pill,.brand,.logo,.tile{display:flex;align-items:center;gap:10px}
+header{position:sticky;top:12px;z-index:5;justify-content:space-between;margin-top:18px;padding:10px 14px 10px 17px;border-radius:36px;background-color:#03102ad9!important}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border:0;background:none;padding:0;transition:transform .24s cubic-bezier(.22,.8,.24,1),filter .2s,background-color .2s,border-color .2s}
+button:hover,a:hover{filter:brightness(1.18)}
+button:active,a:active{transform:scale(.95)}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.logo{width:40px;height:40px;justify-content:center;border-radius:14px;background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;font-size:19px;box-shadow:inset 0 1px 2px #fff8,0 4px 20px #028aff44;flex:none}
+.brand{font-weight:700;font-size:16px;letter-spacing:-.4px;line-height:1.2}
+.brand small{display:block;color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.04em}
+.pill{border-radius:40px;font-weight:600;font-size:13px;padding:9px 16px;gap:7px;background:#ffffff0f;box-shadow:inset 0 1px 1px #ffffff30;white-space:nowrap}
+.pill:hover{background:#83dfff22;border-color:#9be4ff66}
+.primary{background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;border-color:#ffffff4d;box-shadow:inset 0 1px 2px #fff8,0 4px 22px #028aff44}
+#motion{width:38px;height:38px;justify-content:center;padding:0;flex:none}
+#motion .play,.paused #motion .pause{display:none}
+.paused #motion .play{display:block}
+
+.hero{text-align:center;padding:54px 0 38px}
+.avatar{width:76px;height:76px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;font-size:34px;background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;box-shadow:inset 0 2px 3px #fff9,0 12px 38px #028aff55}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:30px;background:#0a86ff12;border:1px solid #009dff3a;color:#85dbff;font:650 11px/1 Consolas,monospace;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:14px}
+h1{font-size:clamp(36px,6vw,68px);line-height:1.06;margin:0 0 14px;letter-spacing:-.055em;font-weight:800}
+h1 span{background:linear-gradient(115deg,#bcf4ff,#63cdff 45%,#4894ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{max-width:660px;margin:0 auto;color:#dbe7fc;font-size:15.5px;line-height:1.6;text-shadow:0 1px 6px #02071a}
+
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 22px}
+.stat{border-radius:26px;padding:22px;display:flex;align-items:center;gap:16px;transition:transform .24s,border-color .22s}
+.stat:hover{transform:translateY(-2px);border-color:#9be4ff66}
+.tile{width:46px;height:46px;justify-content:center;border-radius:15px;background:linear-gradient(140deg,#98dfff38,#3299ff14);border:1px solid var(--line);box-shadow:inset 0 1px 1px #ffffff38;font-size:22px;flex:none}
+.num{font:700 28px/1.1 "SFMono-Regular",Consolas,monospace;color:#f5fbff;letter-spacing:-.03em}
+.lab{color:var(--muted);font-size:12.5px;margin-top:3px}
+
+.panel{border-radius:28px;padding:26px;margin-bottom:22px}
+.sec-head{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.sec-head h2{font-size:21px;margin:0;letter-spacing:-.5px}
+.feat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.feat{display:flex;align-items:flex-start;gap:13px;padding:16px 18px;border-radius:20px;background:#02081d80;border:1px solid var(--line);transition:border-color .2s,transform .2s}
+.feat:hover{border-color:#83dfff5e;transform:translateY(-2px)}
+.feat .tile{width:40px;height:40px;border-radius:13px;font-size:18px}
+.feat b{display:block;font-size:15px;color:#f6faff;margin-bottom:2px}
+.feat span{display:block;font-size:13px;color:var(--muted);line-height:1.45}
+
+.dev-card{text-align:center;padding:30px 24px;border-radius:28px}
+.dev-label{font-size:11px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.dev-name{font:700 26px/1.2 "SFMono-Regular",Consolas,monospace;color:var(--ice);margin:0 0 18px;text-shadow:0 0 24px #247bff55}
+.divider{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent);margin:0 auto 20px;max-width:420px}
+.cta{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+
+footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 Consolas,monospace;opacity:.85}
+
+@media(max-width:820px){
+  .stats{grid-template-columns:1fr}
+  .feat-grid{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  header{padding:8px 10px;margin-top:10px;top:6px}
+  .brand small,.optional{display:none}
+  .brand{font-size:14px;gap:7px}
+  .logo{width:34px;height:34px;border-radius:11px;font-size:16px}
+  .pill{font-size:12px;padding:8px 11px}
+  #motion{width:34px;height:34px}
+  .hero{padding:38px 0 28px}
+  .panel{padding:18px}
+}
+@media(max-width:760px){ #rain{-webkit-mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b);mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b)}}
+@media(prefers-reduced-motion:reduce){.signal{animation-duration:45s}}
+</style>
 </head>
 <body>
-  <nav class="topbar pubnav">
-    <b class="mono" style="font-size:17px">⚡ <span style="color:#60a5fa">OSINT</span> HUB</b>
-    <div class="who">
-      <a class="btn btn-sm" href="/">Home</a>
-      <a class="btn btn-sm" href="/terminal">⌨️ Terminal</a>
-      <a class="btn btn-sm" href="/admin/login">🛡️ Admin</a>
-    </div>
-  </nav>
+<div class="back" aria-hidden="true"><div id="rain"></div></div>
+<div class="wrap">
+  <header class="glass">
+    <a class="brand" href="/">
+      <div class="logo">⚡</div>
+      <div>OSINT HUB<small>SYSTEM INFO</small></div>
+    </a>
+    <nav class="row">
+      <button type="button" class="pill" id="motion" aria-label="Pause background" title="Pause background">
+        <svg class="i" viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 6v12M16 6v12"/><path class="play" fill="currentColor" d="M7 5v14l11-7Z"/></svg>
+      </button>
+      <a class="pill" href="/"><span class="optional">🏠 </span>Home</a>
+      <a class="pill" href="/terminal"><span class="optional">⌨️ </span>Terminal</a>
+      <a class="pill primary" href="/admin/login?from=docs"><span class="optional">🛡️ </span>Admin</a>
+    </nav>
+  </header>
 
-  <section class="info-hero">
-    <div class="avatar-ic">⚡</div>
-    <h1 style="font-size:clamp(26px,4vw,42px)">OSINT HUB</h1>
-    <p class="sub" style="max-width:620px;margin:10px auto 0">
-      Ek api wrapper serve system — multiple upstream OSINT apis ko aapke personal
-      <b>API keys</b> ke piche wrap karta hai: limits, expiry, access control, logging aur aapka
-      <b>custom response style</b> har key pe.
-    </p>
-  </section>
+  <main>
+    <section class="hero">
+      <div class="avatar">⚡</div>
+      <div class="eyebrow">SYSTEM OVERVIEW</div>
+      <h1>OSINT <span>HUB</span></h1>
+      <p class="lead">
+        Ek api wrapper serve system — multiple upstream OSINT apis ko aapke personal
+        <b>API keys</b> ke piche wrap karta hai: limits, expiry, access control, logging aur aapka
+        <b>custom response style</b> har key pe.
+      </p>
+    </section>
 
-  <div class="content" style="max-width:880px;margin-top:0">
-    <div class="stats">
-      <div class="stat card"><div class="sic" style="background:rgba(59,130,246,.15)">🎯</div>
-        <div class="num">{{ '{:,}'.format(hits) }}</div><div class="lab">Total API hits served</div></div>
-      <div class="stat card"><div class="sic" style="background:rgba(139,92,246,.15)">🔑</div>
-        <div class="num">{{ keys }}</div><div class="lab">Keys issued</div></div>
-      <div class="stat card"><div class="sic" style="background:rgba(34,197,94,.15)">✅</div>
-        <div class="num">200</div><div class="lab">Clean JSON responses</div></div>
-    </div>
+    <section class="stats">
+      <div class="stat glass">
+        <div class="tile">🎯</div>
+        <div>
+          <div class="num">{{ '{:,}'.format(hits) }}</div>
+          <div class="lab">Total API hits served</div>
+        </div>
+      </div>
+      <div class="stat glass">
+        <div class="tile">🔑</div>
+        <div>
+          <div class="num">{{ keys }}</div>
+          <div class="lab">Keys issued</div>
+        </div>
+      </div>
+      <div class="stat glass">
+        <div class="tile">✅</div>
+        <div>
+          <div class="num">200</div>
+          <div class="lab">Clean JSON responses</div>
+        </div>
+      </div>
+    </section>
 
-    <div class="card card-pad" style="margin-bottom:18px">
-      <div class="section-title"><span class="em">✨</span> Features</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px">
-        {% for em,t,d in [('🔑','Key system','Custom / random keys, edit, expire, extend, reset, disable'),
-        ('⏱️','Limits','Daily·per-minute ratelimits & fixed total cap (auto-disable)'),
-        ('🔌','Endpoint control','Global on/off switch + maintenance banner per endpoint'),
-        ('🎨','Response style','Per-key developer & JSON template override'),
-        ('🗂️','Search logs','Full request logs with search/filter, live previews'),
-        ('📈','Analytics','Daily volume, top endpoints & keys, success rate'),
-        ('🛡️','Security','Login attempt log with IP tracking'),
-        ('📘','/docs','Public API docs page auto-generated')] %}
-        <div class="optcard"><div><b>{{ em }} {{ t }}</b><div class="desc">{{ d }}</div></div></div>
+    <section class="panel glass">
+      <div class="sec-head">
+        <div class="tile" style="width:36px;height:36px;font-size:17px">✨</div>
+        <h2>Features</h2>
+      </div>
+      <div class="feat-grid">
+        {% for em,t,d in [
+          ('🔑','Key system','Custom / random keys, edit, expire, extend, reset, disable'),
+          ('⏱️','Limits','Daily·per-minute ratelimits & fixed total cap (auto-disable)'),
+          ('🔌','Endpoint control','Global on/off switch + maintenance banner per endpoint'),
+          ('🎨','Response style','Per-key developer & JSON template override'),
+          ('🗂️','Search logs','Full request logs with search/filter, live previews'),
+          ('📈','Analytics','Daily volume, top endpoints & keys, success rate'),
+          ('🛡️','Security','Login attempt log with IP tracking'),
+          ('📘','/docs','Public API docs page auto-generated')
+        ] %}
+        <div class="feat">
+          <div class="tile">{{ em }}</div>
+          <div>
+            <b>{{ t }}</b>
+            <span>{{ d }}</span>
+          </div>
+        </div>
         {% endfor %}
       </div>
-    </div>
+    </section>
 
-    <div class="card card-pad" style="text-align:center">
-      <p style="font-weight:800">Developer</p>
-      <p class="mono" style="font-size:20px;color:#60a5fa">{{ developer }}</p>
-      <div class="hr"></div>
-      <a class="btn btn-prime" href="/docs">📘 API Docs</a>
-      <a class="btn" href="/">🏠 Home</a>
-    </div>
-  </div>
-  <div class="pagefoot mono">OSINT HUB · {{ developer }}</div>
+    <section class="dev-card glass">
+      <div class="dev-label">Developer</div>
+      <p class="dev-name">{{ developer }}</p>
+      <div class="divider"></div>
+      <div class="cta">
+        <a class="pill primary" href="/docs">📘 API Docs</a>
+        <a class="pill" href="/">🏠 Home</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>OSINT HUB · {{ developer }}</footer>
+</div>
+
+<script>
+const rain=document.querySelector('#rain');
+function drawRain(){
+  const count=Math.max(2,Math.ceil(rain.clientWidth/220)),width=rain.clientWidth/count;
+  const fragment=document.createDocumentFragment();
+  const glyphs='01アイカサシヌマケナタハリツウエオチキミセラ3092ABCDEF<>/{}';
+  let seed=729;
+  function random(){seed=seed*16807%2147483647;return seed/2147483647}
+  for(let j=0;j<count;j++){
+    const strip=document.createElement('div');
+    strip.className='signal';
+    const canvas=document.createElement('canvas');
+    canvas.width=2*width;canvas.height=1080;
+    const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.textAlign='center';
+    for(let x=10;x<width;x+=22){
+      const head=Math.floor(random()*30),length=8+Math.floor(random()*15),brightness=.42+random()*.56;
+      if(random()<.28){
+        const y=head*18;
+        for(const offset of [-540,0,540]){
+          ctx.save();ctx.translate(x,y+offset);
+          const trail=ctx.createLinearGradient(0,-170,0,14);
+          trail.addColorStop(0,'#006aff00');trail.addColorStop(.92,'#0a91ffb0');trail.addColorStop(1,'#a4f9ff');
+          ctx.fillStyle=trail;ctx.shadowBlur=13;ctx.shadowColor='#00afff';
+          ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=.09;ctx.fillRect(-6,-170,12,184);
+          ctx.restore();
+        }
+      }
+      ctx.font=(12+Math.floor(random()*4))+'px Consolas,monospace';
+      for(let n=0;n<30;n++){
+        const y=14+18*((head+30-n)%30);
+        ctx.fillStyle=n===0?'#d0faff':n<3?'#52dcff':'#268bff';
+        ctx.globalAlpha=brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
+        ctx.shadowBlur=n<2?10:0;ctx.shadowColor='#15bfff';
+        ctx.fillText(glyphs[Math.floor(random()*glyphs.length)],x,y);
+      }
+    }
+    strip.style.width=100/count+'%';
+    strip.style.setProperty('--x',100*j/count+'%');
+    strip.style.setProperty('--strip','url('+canvas.toDataURL()+')');
+    strip.style.setProperty('--speed',5+random()*6+'s');
+    strip.style.setProperty('--delay',-random()*17+'s');
+    fragment.append(strip);
+  }
+  rain.replaceChildren(fragment);
+}
+drawRain();
+let lastWidth=rain.clientWidth;
+new ResizeObserver(()=>{if(lastWidth!==rain.clientWidth){lastWidth=rain.clientWidth;drawRain()}}).observe(rain);
+const motion=document.querySelector('#motion');
+function setMotion(paused){
+  document.body.classList.toggle('paused',paused);
+  motion.title=paused?'Play background':'Pause background';
+  motion.setAttribute('aria-label',motion.title);
+}
+motion.onclick=()=>setMotion(!document.body.classList.contains('paused'));
+</script>
 </body>
 </html>
