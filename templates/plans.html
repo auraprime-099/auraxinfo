@@ -56,7 +56,7 @@ article li:first-child{color:#90e0ff;font-weight:600}
 body{background:radial-gradient(ellipse at 0 18%,#0a2c59,transparent 44%),radial-gradient(ellipse at 100% 30%,#0f2959,transparent 45%),#03091a}
 body:before{opacity:.28}
 #rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;opacity:.68;contain:strict}
-.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);animation:flow var(--speed) linear var(--delay) infinite}
+.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);will-change:transform;animation:flow var(--speed) linear var(--delay) infinite}
 @keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
 .paused .signal{animation-play-state:paused}
 #motion .play,.paused #motion .pause{display:none}
@@ -164,7 +164,7 @@ function drawRain(){
     strip.style.setProperty('--x',100*j/count+'%');
     const surface=strip.getContext('2d');
     for(let y=0;y<strip.height;y+=th)surface.drawImage(canvas,0,y);
-    strip.style.setProperty('--speed',5+random()*6+'s');
+    strip.style.setProperty('--speed',8+random()*5+'s');
     strip.style.setProperty('--delay',-random()*17+'s');
     fragment.append(strip);
   }
