@@ -313,16 +313,54 @@ body.docs-ui .btn-icon {
   border-radius: 999px !important;
 }
 
-/* Tables */
+/* Layout fit fixes — zero horizontal overflow on desktop & clean sidebar fit */
+body.docs-ui .main {
+  overflow-x: hidden;
+  min-width: 0;
+}
+body.docs-ui .content {
+  padding: 20px 22px !important;
+  max-width: 100% !important;
+  min-width: 0;
+}
+body.docs-ui .sidebar {
+  width: 232px !important;
+  min-width: 232px !important;
+}
+body.docs-ui .side-head {
+  padding: 14px 16px 10px !important;
+}
+body.docs-ui .side-nav {
+  padding: 4px 10px 10px !important;
+}
+body.docs-ui .side-label {
+  padding: 10px 10px 4px !important;
+}
+body.docs-ui .side-link {
+  padding: 7px 11px !important;
+  margin-bottom: 2px !important;
+  font-size: 13px !important;
+}
+body.docs-ui .side-foot {
+  padding: 10px 16px !important;
+}
+
+/* Tables — always fit inside card, wrap ACCESS chips neatly */
+body.docs-ui .card {
+  overflow-x: auto !important;
+  max-width: 100% !important;
+}
 body.docs-ui table {
   border-collapse: separate;
   border-spacing: 0;
+  width: 100% !important;
 }
 body.docs-ui thead th {
   background: rgba(2, 12, 34, 0.65) !important;
   color: #9dc5ef !important;
   border-bottom: 1px solid rgba(134, 207, 255, 0.22) !important;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 body.docs-ui tbody td {
   border-bottom: 1px solid rgba(134, 207, 255, 0.1) !important;
@@ -330,6 +368,56 @@ body.docs-ui tbody td {
 }
 body.docs-ui tbody tr:hover td {
   background: rgba(56, 141, 255, 0.09) !important;
+}
+body.docs-ui .keys-tbl th,
+body.docs-ui .keys-tbl td {
+  padding: 11px 10px !important;
+  font-size: 12.5px !important;
+  vertical-align: middle !important;
+}
+body.docs-ui .keys-tbl td:nth-child(4) {
+  max-width: 240px;
+  min-width: 130px;
+  white-space: normal !important;
+  line-height: 1.85;
+}
+body.docs-ui .access-chip {
+  display: inline-flex !important;
+  align-items: center;
+  margin: 2px 3px 2px 0 !important;
+  padding: 2.5px 8px !important;
+  font-size: 10.5px !important;
+  border-radius: 999px !important;
+  background: rgba(22, 142, 237, 0.18) !important;
+  border: 1px solid rgba(113, 207, 255, 0.34) !important;
+  color: #bfe8ff !important;
+}
+body.docs-ui .key-chip {
+  font-size: 11px !important;
+  padding: 4px 10px !important;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+}
+body.docs-ui .keys-tbl .actions {
+  gap: 5px !important;
+  flex-wrap: nowrap;
+}
+body.docs-ui .keys-tbl .act-btn {
+  width: 30px !important;
+  height: 30px !important;
+  font-size: 12px !important;
+}
+body.docs-ui .keys-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+body.docs-ui .keys-filter {
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Badges, Tabs, Chips */
