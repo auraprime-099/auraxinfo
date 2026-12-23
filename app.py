@@ -247,6 +247,13 @@ CREATE TABLE IF NOT EXISTS login_attempts(
   status TEXT,
   created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS banned_ips(
+  ip TEXT PRIMARY KEY,
+  reason TEXT DEFAULT '',
+  fails INTEGER DEFAULT 0,
+  banned_until TEXT,
+  created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS settings(
   k TEXT PRIMARY KEY,
   v TEXT
@@ -3965,8 +3972,95 @@ def dt_only(v):
     except Exception:
         return str(v)
 
+# -------------------------------------------------- login gate & IP ban guard
+def _client_ip():
+    xff = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return (xff or request.remote_addr or "unknown")[:64]
+
+def _get_gate_code():
+    env_code = (os.environ.get("ADMIN_GATE_CODE") or "").strip()
+    if env_code:
+        return env_code
+    code = (get_setting("admin_gate_code", "") or "").strip()
+    if not code:
+        code = "ax-" + secrets.token_hex(5)
+        set_setting("admin_gate_code", code)
+    return code
+
+def _is_ip_banned(ip):
+    conn = db()
+    row = conn.execute("SELECT banned_until, reason FROM banned_ips WHERE ip=?", (ip,)).fetchone()
+    if not row:
+        conn.close()
+        return False, None, ""
+    until = row["banned_until"] or ""
+    if until and until < now_iso():
+        conn.execute("DELETE FROM banned_ips WHERE ip=?", (ip,))
+        conn.commit(); conn.close()
+        return False, None, ""
+    conn.close()
+    return True, until, row["reason"] or "too many failed attempts"
+
+def _ban_ip(ip, reason, fails=0, hours=24):
+    until = (datetime.now() + timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = db()
+    conn.execute(
+        "INSERT INTO banned_ips(ip,reason,fails,banned_until,created_at) VALUES(?,?,?,?,?) "
+        "ON CONFLICT(ip) DO UPDATE SET reason=excluded.reason, fails=excluded.fails, banned_until=excluded.banned_until",
+        (ip, reason[:120], int(fails), until, now_iso()),
+    )
+    conn.commit(); conn.close()
+
+def _record_fail_and_maybe_ban(ip, reason, window_min=15, limit=5, ban_hours=24):
+    since = (datetime.now() - timedelta(minutes=window_min)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = db()
+    cnt = conn.execute(
+        "SELECT COUNT(*) c FROM login_attempts WHERE ip=? AND created_at>=? AND status IN ('invalid','decoy_invalid','bad_gate')",
+        (ip, since),
+    ).fetchone()["c"]
+    conn.close()
+    if cnt >= limit:
+        _ban_ip(ip, reason, fails=cnt, hours=ban_hours)
+        log_login_attempt("—", "security", "ip_banned")
+        return True
+    return False
+
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
+    ip = _client_ip()
+    banned, until, reason = _is_ip_banned(ip)
+    if banned:
+        return Response(
+            f"<!doctype html><html><body style='background:#020611;color:#fca5a5;font-family:sans-serif;display:grid;place-items:center;min-height:100vh;margin:0'>"
+            f"<div style='text-align:center;padding:28px;border:1px solid #ef444455;border-radius:18px;background:#1a090d'>"
+            f"<h2>403 · Access Denied</h2><p style='color:#d1d5db'>Your IP is temporarily blocked ({reason}).</p>"
+            f"<p style='color:#9ca3af;font-size:12px'>Blocked until: {until}</p></div></body></html>",
+            status=403, mimetype="text/html",
+        )
+
+    gate_param = (request.args.get("gate") or request.args.get("code") or "").strip()
+    if gate_param:
+        real_gate = _get_gate_code()
+        if secrets.compare_digest(gate_param, real_gate):
+            session["gate_ok"] = True
+            return redirect(url_for("admin_login"))
+        log_login_attempt("—", "gate", "bad_gate")
+        _record_fail_and_maybe_ban(ip, "invalid gate code")
+        time.sleep(0.6)
+        flash("Invalid username or password.", "danger")
+        return render_template("login_decoy.html")
+
+    if not session.get("gate_ok"):
+        if request.method == "POST":
+            u = request.form.get("username", "").strip()
+            log_login_attempt(u[:60] or "—", "decoy", "decoy_invalid")
+            now_banned = _record_fail_and_maybe_ban(ip, "brute force on login")
+            time.sleep(0.6)
+            if now_banned:
+                return Response("403 Forbidden — Too many failed attempts. IP blocked for 24h.", status=403)
+            flash("Invalid username or password.", "danger")
+        return render_template("login_decoy.html")
+
     if request.method == "POST":
         u = request.form.get("username", "").strip()
         p = request.form.get("password", "")
@@ -3995,6 +4089,10 @@ def admin_login():
                 session["admin_name"] = a["username"]
             return redirect(request.args.get("next") or url_for("admin_dashboard"))
         log_login_attempt(u, ("admin" if a and a["is_admin"] else ("user" if a else "unknown")), "invalid")
+        now_banned = _record_fail_and_maybe_ban(ip, "failed login attempts")
+        time.sleep(0.5)
+        if now_banned:
+            return Response("403 Forbidden — Too many failed attempts. IP blocked for 24h.", status=403)
         flash("Invalid username or password.", "danger")
     return render_template("login.html")
 
@@ -4469,11 +4567,50 @@ def admin_analytics():
 @admin_required
 def admin_security():
     conn = db()
+    conn.execute("DELETE FROM banned_ips WHERE banned_until < ?", (now_iso(),))
+    conn.commit()
     attempts = conn.execute("SELECT * FROM login_attempts ORDER BY id DESC LIMIT 300").fetchall()
-    failed = conn.execute("SELECT COUNT(*) c FROM login_attempts WHERE status='invalid'").fetchone()["c"]
+    banned = conn.execute("SELECT * FROM banned_ips ORDER BY banned_until DESC").fetchall()
+    failed = conn.execute("SELECT COUNT(*) c FROM login_attempts WHERE status IN ('invalid','decoy_invalid','bad_gate','ip_banned')").fetchone()["c"]
     ok = conn.execute("SELECT COUNT(*) c FROM login_attempts WHERE status='success'").fetchone()["c"]
     conn.close()
-    return render_template("security.html", attempts=attempts, failed=failed, ok=ok, admin=admin_row())
+    return render_template("security.html", attempts=attempts, banned=banned, failed=failed, ok=ok,
+                           gate_code=_get_gate_code(), admin=admin_row())
+
+@app.route("/admin/security/ban", methods=["POST"])
+@head_required
+def admin_security_ban():
+    ip = (request.form.get("ip") or "").strip()[:64]
+    reason = (request.form.get("reason") or "manual ban").strip()[:120]
+    if ip:
+        _ban_ip(ip, reason, fails=0, hours=24 * 30)
+        sync_to_mongo(force=True)
+        flash(f"IP {ip} banned for 30 days.", "success")
+    return redirect(url_for("admin_security"))
+
+@app.route("/admin/security/unban", methods=["POST"])
+@head_required
+def admin_security_unban():
+    ip = (request.form.get("ip") or "").strip()
+    if ip:
+        conn = db()
+        conn.execute("DELETE FROM banned_ips WHERE ip=?", (ip,))
+        conn.commit(); conn.close()
+        sync_to_mongo(force=True)
+        flash(f"IP {ip} unbanned.", "success")
+    return redirect(url_for("admin_security"))
+
+@app.route("/admin/security/gate", methods=["POST"])
+@head_required
+def admin_security_gate():
+    code = (request.form.get("gate_code") or "").strip()
+    if len(code) < 6 or len(code) > 64:
+        flash("Secret gate code must be 6-64 characters.", "danger")
+        return redirect(url_for("admin_security"))
+    set_setting("admin_gate_code", code)
+    sync_to_mongo(force=True)
+    flash("Secret login gate code updated! Save your new ?gate= link.", "success")
+    return redirect(url_for("admin_security"))
 
 @app.route("/admin/settings", methods=["GET", "POST"])
 @admin_required
