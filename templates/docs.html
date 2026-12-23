@@ -1,284 +1,280 @@
-<!DOCTYPE html>
-<html lang="en" class="dark">
+<!doctype html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>API Documentation | {{ developer }}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style>
-        @import url('https://fonts.cdnfonts.com/css/sf-pro-display');
-        
-        * {
-            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API Documentation | {{ developer }}</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#c0cade;--line:#ffffff20;--ice:#91dcff}
+body{margin:0;background:#060b1b;color:#f8faff;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 
-        body {
-            background-color: #000000;
-            background-image: 
-                radial-gradient(circle at 10% 20%, rgba(120, 119, 198, 0.15) 0%, transparent 40%),
-                radial-gradient(circle at 90% 80%, rgba(0, 122, 255, 0.15) 0%, transparent 40%);
-            background-attachment: fixed;
-            color: #f5f5f7;
-        }
+.wrap{width:min(1120px,92%);margin:auto}
+.glass,.pill,.search{background:linear-gradient(130deg,#ffffff15,transparent 44%,#ffffff08),#0c133568;backdrop-filter:blur(28px) saturate(145%);-webkit-backdrop-filter:blur(28px) saturate(145%);border:1px solid #ffffff32;box-shadow:inset 0 1px 1px #ffffff40,inset 0 -1px 1px #ffffff12,0 14px 38px #0003}
+header,.row,.pill,.search,button,.brand,.logo,.tile{display:flex;align-items:center;gap:10px}
+header,.between{justify-content:space-between}
+header{position:sticky;top:12px;z-index:3;margin-top:18px;padding:11px 14px 11px 17px;border-radius:36px;background-color:#090e25c9!important}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border:0;background:none;padding:0}
+svg.i{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.logo,.tile{width:42px;height:42px;justify-content:center;border-radius:15px;box-shadow:inset 0 1px 2px #fff9,0 5px 18px #2061ff45;background:linear-gradient(145deg,#70eaff,#1767ff 55%,#7951ea);flex:none}
+.logo svg{width:26px;height:26px}
+.brand{font-weight:650;font-size:17px;letter-spacing:-.5px;line-height:1.25}
+small{display:block;color:var(--muted);font-weight:450;letter-spacing:0;font-size:12px}
+.pill{border-radius:40px;font-weight:600;font-size:14px;padding:10px 17px;gap:8px;background-color:#ffffff0d;box-shadow:inset 0 1px 1px #ffffff35}
+.primary{background:linear-gradient(155deg,#52baff,#1768fa 70%);box-shadow:inset 0 1px 2px #fff8,0 4px 20px #177aff50}
+button,a,article{transition:.22s ease}
+button:hover,a:hover{filter:brightness(1.24);background-color:#ffffff23}
+button:active,a:active{transform:scale(.95)}
+:focus-visible,.search:focus-within{outline:3px solid #84deff;outline-offset:3px}
+.hero{text-align:center;padding:58px 0 44px}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;color:#afe6ff;font-size:12px;font-weight:650;letter-spacing:1.6px;text-transform:uppercase}
+h1{font-size:clamp(39px,6.2vw,78px);line-height:1.1;margin:10px 0 14px;letter-spacing:-.065em;font-weight:700}
+h1 span{background:linear-gradient(107deg,#ccf8ff,#82cbff 40%,#c7aaff 90%);background-clip:text;color:transparent}
+p{margin:0;color:var(--muted)}
+.hero p{font-size:16px;color:#dae4f9;text-shadow:0 1px 5px #080e28}
+.search{max-width:580px;margin:29px auto 0;border-radius:34px;padding:0 17px 0 21px;height:60px;background-color:#15245478;border-color:#ffffff59}
+input{width:100%;min-width:0;background:none;outline:none!important;border:0;font:inherit;font-size:16px;color:white}
+input::placeholder{color:#d1d9ef}
+kbd,.count,.param{background:#ffffff10;border:1px solid var(--line);border-radius:8px;padding:3px 9px;color:#dbe4fc;font-size:13px}
+.base{padding:17px 22px;border-radius:25px;gap:16px}
+.base>div{min-width:0;flex:1}
+.label{font-size:11px;text-transform:uppercase;letter-spacing:1.35px;color:var(--muted);font-weight:650}
+code{font:14px/1.6 "SFMono-Regular",Consolas,monospace;color:var(--ice);overflow-wrap:anywhere}
+.base code{display:block;font-size:16px}
+h2{font-size:24px;letter-spacing:-.8px;margin:32px 0 17px}
+.count{border-radius:18px;font-weight:500;letter-spacing:0}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+article{border-radius:28px;padding:23px;min-width:0}
+article:hover{border-color:#ffffff60;box-shadow:inset 0 1px 2px #ffffff66,0 16px 45px #0004}
+.tile{background:#ffffff12;box-shadow:inset 0 1px 1px #ffffff40;border:1px solid var(--line);font-size:22px}
+h3{font-size:20px;letter-spacing:-.55px;margin:0;overflow-wrap:anywhere;flex:1}
+.get{color:#79dcff;background:#168eed20;border:1px solid #71cfff42;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:700;letter-spacing:.65px}
+.well{border-radius:15px;background:#02071985;border:1px solid var(--line);padding:7px 9px 7px 15px;margin:18px 0;box-shadow:inset 0 2px 6px #0002}
+.icon{padding:9px;border-radius:11px;color:#d6e5ff}
+.field{font-size:13px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+.field code{color:#f4f7ff}
+.param{margin-left:auto;color:#ffda9f;font-size:11px;background:#ffc45d0d;border-color:#ffc45d2b}
+details{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;font-weight:550;font-size:14px;padding:6px 0 1px}
+summary::-webkit-details-marker{display:none}
+summary svg{transition:.2s}
+details[open] summary svg{transform:rotate(180deg)}
+details .well{margin:12px 0 0}
+details code{font-size:12px;user-select:all}
+footer,#empty{text-align:center;color:var(--muted);padding:48px 0;font-size:13px}
+#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#e7f7ff;color:#0c1839;padding:12px 20px;border-radius:30px;box-shadow:0 5px 28px #0005;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:760px){
+#grid{grid-template-columns:1fr}header{padding:8px;margin-top:10px;top:6px}.brand{font-size:14px;gap:7px}.brand small{font-size:10px}.logo{width:35px;height:35px;border-radius:12px}.pill{font-size:12px;padding:10px 12px}.optional,kbd,.base>.i{display:none}.hero{padding:46px 0 30px}.hero p{font-size:14px;max-width:330px;margin:auto}.base{padding:14px;gap:6px}.base code{font-size:13px}.search{height:54px;margin-top:22px}article{padding:18px}h2{margin:24px 0 14px}.row{gap:7px}}
+@media(max-width:390px){.brand{font-size:12px}.pill{padding:9px}.brand small{display:none}header{gap:3px}.field{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
-        /* iOS Glassmorphism Card */
-        .ios-glass {
-            background: rgba(28, 28, 30, 0.65);
-            backdrop-filter: blur(25px) saturate(190%);
-            -webkit-backdrop-filter: blur(25px) saturate(190%);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-        }
+.back{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 50% 0,#122150,transparent 52%),linear-gradient(160deg,#040b20,#08091c 65%,#060817)}
 
-        .ios-glass-header {
-            background: rgba(18, 18, 20, 0.8);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        }
+.glass,.search{position:relative;background:linear-gradient(125deg,#ffffff19,transparent 33%,#ffffff05 70%,#ffffff10),#09112b73;border-color:#ffffff2e;box-shadow:inset 0 1px 1px #ffffff47,inset 1px 0 1px #ffffff14,inset 0 -1px 1px #ffffff17,0 14px 44px #01041640}
+.glass:before,.search:before{content:"";position:absolute;pointer-events:none;inset:-1px;padding:1px;border-radius:inherit;background:linear-gradient(130deg,#ffffffa6,transparent 22%,transparent 72%,#c9e3ff8c);-webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+header.glass{position:sticky;background-color:#08132e85!important}
+.search{background-color:#192c5859;box-shadow:inset 0 2px 3px #ffffff33,inset 0 -2px 5px #bfdcff20,0 10px 36px #0003;transition:box-shadow .25s}
+.search:focus-within{outline:0;box-shadow:0 0 0 2px #a8e8ff,0 0 40px #34aaff4d}
+.eyebrow{padding:6px 13px;background:#2a74bf20;border:1px solid #86d6ff38;border-radius:30px;font-size:11px}
+h1 span{background-image:linear-gradient(105deg,#eaffff 1%,#87e2ff 38%,#adbcff 68%,#e7caff)}
+.hero p{color:#e3ebff}
+.base{background-color:#0a173e6b}
+.base>.i{width:24px;height:24px;color:#a8e7ff}
+article.glass{background-color:#0a122ba6}
+article .well{background:#02081d78}
+article summary{color:#dceaff}
+article summary:hover{color:#9be4ff}
+article .tile{background:linear-gradient(140deg,#98dfff38,#7186ff12)}
+#motion{width:42px;height:42px;justify-content:center;padding:0;flex:none}
+#motion .play,.paused #motion .pause{display:none}
+.paused #motion .play{display:block}
+button,a,article{transition:transform .28s cubic-bezier(.22,.8,.24,1),border-color .24s,background-color .24s,box-shadow .24s}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+article:hover{transform:translateY(-3px)}
+.pill:hover{transform:translateY(-1px)}
+.pill:active{transform:scale(.95)}
+}
+@media(max-width:760px){
 
-        .ios-input {
-            background: rgba(118, 118, 128, 0.24);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #fff;
-            transition: all 0.25s ease;
-        }
+#motion{width:36px;height:36px}
+.brand small{display:none}
+.hero p{max-width:290px;text-shadow:0 1px 6px #02071a}
+}
+@media(max-width:460px){.brand{font-size:13px}.pill{padding:9px}.row{gap:6px}header{gap:4px}.brand{gap:5px}}
+@media(max-width:370px){.brand .logo{display:none}.brand{padding-left:5px;max-width:102px}}
+@media(prefers-reduced-motion:reduce){.signal{animation-duration:45s}}
 
-        .ios-input:focus {
-            background: rgba(118, 118, 128, 0.35);
-            border-color: #0a84ff;
-            outline: none;
-            box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.25);
-        }
 
-        .ios-badge-get {
-            background: rgba(52, 199, 89, 0.18);
-            color: #30d158;
-            border: 1px solid rgba(48, 209, 88, 0.3);
-        }
 
-        .ios-btn-blue {
-            background: #0a84ff;
-            color: #ffffff;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-        }
 
-        .ios-btn-blue:active {
-            transform: scale(0.96);
-            opacity: 0.85;
-        }
 
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #000;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #3a3a3c;
-            border-radius: 10px;
-        }
-    </style>
+.back{background:radial-gradient(ellipse at 50% 34%,#062270,transparent 55%),#010616}
+#rain{position:absolute;inset:0;overflow:hidden;mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black)}
+.signal{position:absolute;top:0;left:var(--x);height:100%;width:25%;background:var(--strip) repeat-y top left/100% 540px;animation:flow var(--speed) linear var(--delay) infinite}
+@keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
+.signal{height:calc(100% + 540px)}
+body.paused .signal{animation-play-state:paused}
+h1 span{background-image:linear-gradient(115deg,#dbf9ff,#56cfff 64%,#4581ff);text-shadow:0 0 38px #247bff2c}
+.logo,.primary{background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;box-shadow:inset 0 1px 2px #fff8,0 3px 22px #028aff33}
+.eyebrow{background:#0a86ff10;color:#85dbff;border-color:#009dff33;font-family:Consolas,monospace}
+header.glass{background-color:#03102ad9!important}
+.glass,article.glass,.base{background-color:#04112bca;border-color:#86cfff2e;box-shadow:inset 0 1px 2px #afdfff29,0 15px 34px #0003}
+.search{background-color:#06194599;border-color:#629eff66}
+.base>.i,article summary:hover{color:#6ddaff}
+article .tile{background:#3299ff10}
+article .well{background:#00071999}
+:root{--ice:#83dfff;--muted:#bdcde6}
+@media(max-width:760px){#rain{mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b)}}
+
+.back{background:radial-gradient(ellipse 46% 72% at 0 8%,#00439999,transparent),radial-gradient(ellipse 45% 72% at 100% 30%,#00338dcc,transparent),radial-gradient(ellipse 65% 52% at 50% -12%,#0b326b,transparent),#01071a}
+.back:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 4%,#158fff18 10%,transparent 18%,#0066ff15 24%,transparent 34%,transparent 70%,#0066ff22 78%,transparent 84%,#28baff16 92%,transparent);mask-image:linear-gradient(black,transparent 85%)}
+.search{box-shadow:0 0 34px #007bff24,inset 0 1px 3px #b6eaff45}
+h1 span{background-image:linear-gradient(115deg,#bcf4ff,#63cdff 42%,#4894ff)}
+article.glass{background-color:#051329a6}
+
+
+#rain{opacity:.95}
+.param{color:#afdcff;border-color:#5dafff33;background:#279aff12}
+</style>
 </head>
-<body class="min-h-screen pb-16 antialiased selection:bg-blue-500 selection:text-white">
+<body>
+<div class="back" aria-hidden="true"><div id="rain"></div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<path id="copy" d="M9 9h12v12H9z M15 6V3H3v12h3"/>
+<path id="search" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/>
+<path id="plane" d="M2 10 22 3l-4 18-7-6 6-7-9 6z"/>
+<path id="globe" d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20Z"/>
+</defs></svg>
+<div class="wrap">
+<header class="glass">
+<div class="brand"><div class="logo"><svg class="i" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg></div><div>API Documentation<small>OSINT Developer Hub</small></div></div>
+<nav class="row"><button class="pill" id="motion" aria-label="Pause background"><svg class="i" viewBox="0 0 24 24"><path class="pause" stroke-width="3.5" d="M8 6v12M16 6v12"/><path class="play" fill="currentColor" d="M7 5v14l11-7Z"/></svg></button><a class="pill" href="https://t.me/+x79ArUkfT_RlNmY1" target="_blank" rel="noopener noreferrer" aria-label="Channel"><svg class="i" viewBox="0 0 24 24"><use href="#plane"/></svg><span class="optional">Channel</span></a>
+<a class="pill primary" href="/admin/login">Dashboard<svg class="i optional" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></nav>
+</header>
+<main>
+<div class="hero">
+<div class="eyebrow"><svg class="i" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg>REST API</div>
+<h1>API <span>Reference</span></h1>
+<p>Explore OSINT endpoints. Include your API key in each request.</p>
+<div class="search"><svg class="i" viewBox="0 0 24 24"><use href="#search"/></svg>
+<input id="searchApi" aria-label="Search endpoints" placeholder="Search endpoints..." autocomplete="off" spellcheck="false">
+<kbd>/</kbd><button id="clear" class="icon" aria-label="Clear search" hidden>✕</button></div>
+</div>
+<div class="base glass row">
+<svg class="i" viewBox="0 0 24 24"><use href="#globe"/></svg>
+<div><span class="label">Base URL</span><code>{{ base_url }}</code></div>
+<button class="pill" aria-label="Copy base URL" data-copy><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg>Copy<span class="optional">URL</span></button>
+</div>
+<h2 class="row">Endpoints <span class="count" aria-live="polite"></span></h2>
+<div id="grid">
+{% for e in endpoints if e.enabled %}
+<article class="glass">
+<div class="row"><div class="tile">{{ e.emoji }}</div><h3>{{ e.name }}</h3><span class="get">GET</span></div>
+<div class="row well between"><code>/api/{{ e.slug }}</code><button data-copy class="icon" aria-label="Copy endpoint path"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
+<div class="label">Query parameters</div>
+<div class="field row"><code>key</code> API key <span class="param">Required</span></div>
+<div class="field row"><code>{{ e.term_param or 'term' }}</code> Search value <span class="param">Required</span></div>
+<details><summary class="row between">Example request<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="row well between"><code>{{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
+</details>
+</article>
+{% endfor %}
+</div>
+<div id="empty" hidden><h3>No endpoints found</h3><p></p></div>
+</main>
+<footer>© 2026 API HUB · Powered by {{ developer }}</footer>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+const rain=document.querySelector('#rain');
+function drawRain(){
+ const count=Math.max(2,Math.ceil(rain.clientWidth/220)),width=rain.clientWidth/count;
+ const fragment=document.createDocumentFragment();
+ const glyphs='01アイカサシヌマケナタハリツウエオチキミセラ3092ABCDEF<>/{}';
+ let seed=729;
+ function random(){seed=seed*16807%2147483647;return seed/2147483647}
+ for(let j=0;j<count;j++){
+  const strip=document.createElement('div');
+  strip.className='signal';
+  const canvas=document.createElement('canvas');
+  canvas.width=2*width;canvas.height=1080;
+  const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.textAlign='center';
+  for(let x=10;x<width;x+=22){
+   const head=Math.floor(random()*30),length=8+Math.floor(random()*15),brightness=.42+random()*.56;
+   if(random()<.28){
+    const y=head*18;
+    for(const offset of [-540,0,540]){
+     ctx.save();ctx.translate(x,y+offset);
+     const trail=ctx.createLinearGradient(0,-170,0,14);
+     trail.addColorStop(0,'#006aff00');trail.addColorStop(.92,'#0a91ffb0');trail.addColorStop(1,'#a4f9ff');
+     ctx.fillStyle=trail;ctx.shadowBlur=13;ctx.shadowColor='#00afff';
+     ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=.09;ctx.fillRect(-6,-170,12,184);
+     ctx.restore();
+    }
+   }
+   ctx.font=(12+Math.floor(random()*4))+'px Consolas,monospace';
+   for(let n=0;n<30;n++){
+    const y=14+18*((head+30-n)%30);
+    ctx.fillStyle=n===0?'#d0faff':n<3?'#52dcff':'#268bff';
+    ctx.globalAlpha=brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
+    ctx.shadowBlur=n<2?10:0;ctx.shadowColor='#15bfff';
+    ctx.fillText(glyphs[Math.floor(random()*glyphs.length)],x,y);
+   }
+  }
+  strip.style.width=100/count+'%';
+  strip.style.setProperty('--x',100*j/count+'%');
+  strip.style.setProperty('--strip','url('+canvas.toDataURL()+')');
+  strip.style.setProperty('--speed',5+random()*6+'s');
+  strip.style.setProperty('--delay',-random()*17+'s');
+  fragment.append(strip);
+ }
+ rain.replaceChildren(fragment);
+}
+drawRain();
+let lastWidth=rain.clientWidth;
+new ResizeObserver(()=>{if(lastWidth!==rain.clientWidth){lastWidth=rain.clientWidth;drawRain()}}).observe(rain);
+const motion=document.querySelector('#motion');
+function setMotion(paused){
+ document.body.classList.toggle('paused',paused);
+ document.body.classList.toggle('playing',!paused);
+ motion.title=paused?'Play background':'Pause background';motion.setAttribute('aria-label',motion.title);
+}
+setMotion(false);
+motion.onclick=()=>setMotion(!document.body.classList.contains('paused'));
 
-    <!-- Top iOS Blur Navigation -->
-    <header class="sticky top-0 z-50 ios-glass-header px-4 py-3 sm:px-8">
-        <div class="max-w-7xl mx-auto flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/30">
-                    <i class="fa-solid fa-code text-white text-lg"></i>
-                </div>
-                <div>
-                    <h1 class="font-bold text-lg leading-tight tracking-tight text-white">API Documentation</h1>
-                    <p class="text-xs text-gray-400 font-medium">OSINT Developer Hub</p>
-                </div>
-            </div>
-            
-            <div class="flex items-center space-x-3">
-                <a href="https://t.me/+x79ArUkfT_RlNmY1" target="_blank" class="hidden sm:flex items-center space-x-2 text-xs font-semibold px-4 py-2 rounded-full ios-glass hover:bg-white/10 transition">
-                    <i class="fa-brands fa-telegram text-blue-400 text-sm"></i>
-                    <span>Channel</span>
-                </a>
-                <a href="/admin/login" class="text-xs font-semibold px-4 py-2 rounded-full ios-btn-blue">
-                    Dashboard
-                </a>
-            </div>
-        </div>
-    </header>
-
-    <!-- Main Container -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-8 pt-8">
-
-        <!-- Hero Section -->
-        <div class="text-center max-w-3xl mx-auto mb-10">
-            <span class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20 inline-block mb-3">
-                ⚡ RESTful API Endpoints
-            </span>
-            <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-3">
-                Build &amp; Integrate Seamlessly
-            </h2>
-            <p class="text-gray-400 text-sm sm:text-base font-normal">
-                High-performance OSINT endpoints. Pass your valid API key in query parameters to authenticate requests.
-            </p>
-        </div>
-
-        <!-- iOS Style Search Bar -->
-        <div class="max-w-xl mx-auto mb-10">
-            <div class="relative">
-                <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-                <input 
-                    type="text" 
-                    id="searchApi" 
-                    placeholder="Search endpoints (e.g. TG, Number, Pak, OSINT)..." 
-                    class="w-full pl-11 pr-10 py-3.5 rounded-2xl ios-input text-sm font-medium placeholder-gray-500"
-                    onkeyup="filterApis()"
-                >
-                <button id="clearSearch" onclick="clearSearchInput()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1">
-                    <i class="fa-solid fa-circle-xmark text-sm"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Base URL Card -->
-        <div class="ios-glass rounded-3xl p-5 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div class="space-y-1">
-                <span class="text-xs text-gray-400 font-semibold uppercase tracking-wider">Base Request URL</span>
-                <div class="font-mono text-sm sm:text-base text-blue-400 font-medium break-all" id="baseUrlStr">
-                    {{ base_url }}
-                </div>
-            </div>
-            <button onclick="copyText('{{ base_url }}', this)" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white border border-white/10 transition flex items-center space-x-2 shrink-0">
-                <i class="fa-regular fa-copy"></i>
-                <span>Copy Base URL</span>
-            </button>
-        </div>
-
-        <!-- Endpoints Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="apiGrid">
-            {% for e in endpoints if e.enabled %}
-            <div class="api-card ios-glass rounded-3xl p-6 flex flex-col justify-between hover:border-blue-500/40 transition-all duration-300" data-name="{{ e.name|lower }}" data-endpoint="/api/{{ e.slug }}">
-                <div>
-                    <!-- Header -->
-                    <div class="flex items-center justify-between mb-4">
-                        <span class="ios-badge-get text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                            GET
-                        </span>
-                        <span class="text-xs font-mono text-gray-400 bg-black/40 px-3 py-1 rounded-full border border-white/5">
-                            Required: <span class="text-amber-400 font-semibold">{{ e.term_param or 'term' }}</span>
-                        </span>
-                    </div>
-
-                    <!-- Title & Description -->
-                    <h3 class="text-lg font-bold text-white mb-1 flex items-center space-x-2">
-                        <span>{{ e.emoji }} {{ e.name }}</span>
-                    </h3>
-                    <p class="text-xs text-gray-400 mb-4 leading-relaxed font-normal">
-                        {{ e.name }} lookup
-                    </p>
-
-                    <!-- Endpoint Path -->
-                    <div class="bg-black/50 rounded-2xl p-3 border border-white/5 font-mono text-xs text-gray-300 flex items-center justify-between mb-4 gap-2">
-                        <span class="text-blue-400 font-medium truncate">/api/{{ e.slug }}</span>
-                        <button onclick="copyText('/api/{{ e.slug }}', this)" class="text-gray-400 hover:text-white transition px-2 py-1">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
-                    </div>
-
-                    <!-- Parameters Detail -->
-                    <div class="space-y-2 mb-4">
-                        <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Query Parameters</div>
-                        <div class="bg-white/5 rounded-xl p-3 border border-white/5 space-y-1.5">
-                            <div class="flex justify-between text-xs">
-                                <span class="font-mono text-amber-300">key</span>
-                                <span class="text-gray-400 text-[11px]">Your unique API Key (Required)</span>
-                            </div>
-                            <div class="flex justify-between text-xs border-t border-white/5 pt-1.5">
-                                <span class="font-mono text-blue-300">{{ e.term_param or 'term' }}</span>
-                                <span class="text-gray-400 text-[11px]">Target Query Parameter</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Example Call Box -->
-                <div class="pt-2 border-t border-white/5">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-[11px] text-gray-400 font-semibold uppercase tracking-wider">Example Request</span>
-                        <button onclick="copyText('{{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE', this)" class="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center space-x-1">
-                            <i class="fa-solid fa-link text-[10px]"></i>
-                            <span>Copy Request</span>
-                        </button>
-                    </div>
-                    <div class="bg-black/70 rounded-xl p-2.5 font-mono text-[11px] text-gray-300 border border-white/5 break-all select-all">
-                        {{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <!-- No Results Fallback -->
-        <div id="noResults" class="hidden text-center py-16">
-            <div class="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4 text-gray-500 text-2xl">
-                <i class="fa-solid fa-magnifying-glass"></i>
-            </div>
-            <h3 class="text-lg font-semibold text-white">No Endpoints Found</h3>
-            <p class="text-xs text-gray-400 mt-1">Try searching for a different endpoint or keyword.</p>
-        </div>
-
-    </main>
-
-    <!-- Footer -->
-    <footer class="max-w-7xl mx-auto px-4 sm:px-8 mt-16 text-center text-xs text-gray-500">
-        <p>© 2026 API HUB. All rights reserved. Powered by Owner {{ developer }}</p>
-    </footer>
-
-    <!-- JavaScript Functions -->
-    <script>
-        function filterApis() {
-            const input = document.getElementById('searchApi').value.toLowerCase();
-            const clearBtn = document.getElementById('clearSearch');
-            const cards = document.querySelectorAll('.api-card');
-            let visibleCount = 0;
-
-            clearBtn.classList.toggle('hidden', input.length === 0);
-
-            cards.forEach(card => {
-                const name = card.getAttribute('data-name');
-                const endpoint = card.getAttribute('data-endpoint');
-
-                if (name.includes(input) || endpoint.includes(input)) {
-                    card.style.display = 'flex';
-                    visibleCount++;
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-
-            document.getElementById('noResults').classList.toggle('hidden', visibleCount > 0);
-        }
-
-        function clearSearchInput() {
-            document.getElementById('searchApi').value = '';
-            filterApis();
-        }
-
-        function copyText(text, btnElement) {
-            navigator.clipboard.writeText(text).then(() => {
-                const originalHTML = btnElement.innerHTML;
-                btnElement.innerHTML = `<i class="fa-solid fa-check text-green-400"></i> <span class="text-green-400">Copied!</span>`;
-                setTimeout(() => {
-                    btnElement.innerHTML = originalHTML;
-                }, 2000);
-            }).catch(err => {
-                console.error('Copy failed:', err);
-            });
-        }
-    </script>
+const input=document.querySelector('input'),clearButton=document.querySelector('#clear'),cards=[...document.querySelectorAll('article')],empty=document.querySelector('#empty'),toast=document.querySelector('#toast');
+function filterApis(){
+ const q=input.value.trim().toLowerCase();
+ let count=0;
+ for(const card of cards){
+  card.hidden=!['h3','code'].some(s=>card.querySelector(s).textContent.toLowerCase().includes(q));
+  if(!card.hidden)count++;
+ }
+ document.querySelector('.count').textContent=count;
+ clearButton.hidden=!input.value;
+ document.querySelector('kbd').hidden=!!input.value;
+ empty.hidden=count>0;
+ empty.querySelector('p').textContent=cards.length?'Try another name or path.':'No endpoints are currently enabled.';
+}
+input.oninput=filterApis;
+clearButton.onclick=()=>{input.value='';filterApis();input.focus()};
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&e.target!==input&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();input.focus()}
+ if(e.key==='Escape'&&e.target===input)clearButton.click();
+});
+filterApis();
+let timer;
+document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=async()=>{
+ const code=button.parentElement.querySelector('code');
+ let message='Copied to clipboard';
+ try{await navigator.clipboard.writeText(code.textContent)}
+ catch{
+  const range=document.createRange(),selection=getSelection();range.selectNodeContents(code);selection.removeAllRanges();selection.addRange(range);
+  if(document.execCommand('copy'))selection.removeAllRanges();else message='Text selected. Copy it manually.';
+ }
+ clearTimeout(timer);toast.hidden=false;toast.textContent=message;timer=setTimeout(()=>toast.hidden=true,1900);
+});
+</script>
 </body>
 </html>
