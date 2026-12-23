@@ -111,7 +111,7 @@ article:hover{transform:translateY(-3px)}
 
 .back{background:radial-gradient(ellipse at 50% 34%,#062270,transparent 55%),#010616}
 #rain{position:absolute;inset:0;overflow:hidden;mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black)}
-.signal{position:absolute;top:0;left:var(--x);height:100%;width:25%;background:var(--strip) repeat-y top left/100% 540px;animation:flow var(--speed) linear var(--delay) infinite}
+.signal{position:absolute;top:0;left:var(--x);height:100%;width:25%;background:var(--strip) repeat-y top left/100% 540px;will-change:transform;animation:flow var(--speed) linear var(--delay) infinite}
 @keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
 .signal{height:calc(100% + 540px)}
 body.paused .signal{animation-play-state:paused}
@@ -225,7 +225,7 @@ function drawRain(){
   strip.style.width=100/count+'%';
   strip.style.setProperty('--x',100*j/count+'%');
   strip.style.setProperty('--strip','url('+canvas.toDataURL()+')');
-  strip.style.setProperty('--speed',5+random()*6+'s');
+  strip.style.setProperty('--speed',8+random()*5+'s');
   strip.style.setProperty('--delay',-random()*17+'s');
   fragment.append(strip);
  }
