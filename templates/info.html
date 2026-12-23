@@ -12,16 +12,16 @@ body{margin:0;background:#01071a;color:#f8faff;font:15px/1.5 -apple-system,Blink
 
 .back{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse 46% 72% at 0 8%,#00439999,transparent),radial-gradient(ellipse 45% 72% at 100% 30%,#00338dcc,transparent),radial-gradient(ellipse 65% 52% at 50% -12%,#0b326b,transparent),#01071a}
 .back:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 4%,#158fff18 10%,transparent 18%,#0066ff15 24%,transparent 34%,transparent 70%,#0066ff22 78%,transparent 84%,#28baff16 92%,transparent);-webkit-mask-image:linear-gradient(black,transparent 85%);mask-image:linear-gradient(black,transparent 85%)}
-#rain{position:absolute;inset:0;overflow:hidden;opacity:.92;-webkit-mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black);mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black)}
-.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);width:25%;background:var(--strip) repeat-y top left/100% 540px;animation:flow var(--speed) linear var(--delay) infinite}
+#rain{position:absolute;inset:0;overflow:hidden;contain:strict}
+.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);will-change:transform;animation:flow var(--speed) linear var(--delay) infinite}
 @keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
 body.paused .signal{animation-play-state:paused}
 
-.glass,.pill{position:relative;background:linear-gradient(125deg,#ffffff16,transparent 35%,#ffffff05 70%,#ffffff0e),#051329b0;backdrop-filter:blur(28px) saturate(145%);-webkit-backdrop-filter:blur(28px) saturate(145%);border:1px solid #86cfff2e;box-shadow:inset 0 1px 2px #afdfff2b,inset 0 -1px 1px #ffffff12,0 15px 36px #0004}
+.glass,.pill{position:relative;background:linear-gradient(125deg,#ffffff16,transparent 35%,#ffffff05 70%,#ffffff0e),#051329df;border:1px solid #86cfff2e;box-shadow:inset 0 1px 2px #afdfff2b,inset 0 -1px 1px #ffffff12,0 15px 36px #0004}
 .glass:before{content:"";position:absolute;pointer-events:none;inset:-1px;padding:1px;border-radius:inherit;background:linear-gradient(130deg,#ffffff85,transparent 22%,transparent 74%,#86cfff66);-webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 
 .row,header,.pill,.brand,.logo,.tile{display:flex;align-items:center;gap:10px}
-header{position:sticky;top:12px;z-index:5;justify-content:space-between;margin-top:18px;padding:10px 14px 10px 17px;border-radius:36px;background-color:#03102ad9!important}
+header.glass{position:sticky;top:12px;z-index:5;justify-content:space-between;margin-top:18px;padding:10px 14px 10px 17px;border-radius:36px;background-color:#03102af2!important}
 a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border:0;background:none;padding:0;transition:transform .24s cubic-bezier(.22,.8,.24,1),filter .2s,background-color .2s,border-color .2s}
 button:hover,a:hover{filter:brightness(1.18)}
 button:active,a:active{transform:scale(.95)}
@@ -31,14 +31,14 @@ svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .brand{font-weight:700;font-size:16px;letter-spacing:-.4px;line-height:1.2}
 .brand small{display:block;color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.04em}
 .pill{border-radius:40px;font-weight:600;font-size:13px;padding:9px 16px;gap:7px;background:#ffffff0f;box-shadow:inset 0 1px 1px #ffffff30;white-space:nowrap}
-.pill:hover{background:#83dfff22;border-color:#9be4ff66}
+.pill:not(.primary):hover{background:#83dfff22;border-color:#9be4ff66}
 .primary{background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;border-color:#ffffff4d;box-shadow:inset 0 1px 2px #fff8,0 4px 22px #028aff44}
 #motion{width:38px;height:38px;justify-content:center;padding:0;flex:none}
 #motion .play,.paused #motion .pause{display:none}
 .paused #motion .play{display:block}
 
 .hero{text-align:center;padding:54px 0 38px}
-.avatar{width:76px;height:76px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;font-size:34px;background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;box-shadow:inset 0 2px 3px #fff9,0 12px 38px #028aff55}
+
 .eyebrow{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:30px;background:#0a86ff12;border:1px solid #009dff3a;color:#85dbff;font:650 11px/1 Consolas,monospace;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:14px}
 h1{font-size:clamp(36px,6vw,68px);line-height:1.06;margin:0 0 14px;letter-spacing:-.055em;font-weight:800}
 h1 span{background:linear-gradient(115deg,#bcf4ff,#63cdff 45%,#4894ff);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -69,21 +69,62 @@ h1 span{background:linear-gradient(115deg,#bcf4ff,#63cdff 45%,#4894ff);-webkit-b
 
 footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 Consolas,monospace;opacity:.85}
 
-@media(max-width:820px){
-  .stats{grid-template-columns:1fr}
-  .feat-grid{grid-template-columns:1fr}
+
+.logo .i,.tile .i{width:23px;height:23px}
+.tile{color:#86dcff}
+.optional{display:inline-flex}
+.pill{justify-content:center;min-height:42px}
+#motion{width:42px;height:42px}
+:focus-visible{outline:3px solid #87e1ff;outline-offset:4px}
+.eyebrow:before{content:"";width:6px;height:6px;border-radius:50%;background:#60ddff;box-shadow:0 0 10px #27b6ff}
+.lead{max-width:590px;text-wrap:balance}
+.stat:nth-child(2) .tile,.feat:nth-child(3n+1) .tile{color:#b6b5ff;background:#746aff1a}
+.stat:last-child .tile,.feat:nth-child(3n+2) .tile{color:#69ebdf;background:#38d6ce14}
+.feat{align-items:center}
+.stat>div,.feat>div{min-width:0;overflow-wrap:anywhere}
+.dev-name{overflow-wrap:anywhere}
+@media(max-width:900px){
+ .stat{padding:17px 12px;gap:10px}
+ .stats{gap:10px}
+ .num{font-size:24px}
+ .feat{padding:15px 12px}
+ .panel{padding:18px}
 }
-@media(max-width:640px){
-  header{padding:8px 10px;margin-top:10px;top:6px}
-  .brand small,.optional{display:none}
-  .brand{font-size:14px;gap:7px}
-  .logo{width:34px;height:34px;border-radius:11px;font-size:16px}
-  .pill{font-size:12px;padding:8px 11px}
-  #motion{width:34px;height:34px}
-  .hero{padding:38px 0 28px}
-  .panel{padding:18px}
+@media(max-width:730px){
+ .feat-grid{grid-template-columns:1fr;gap:10px}
+ .stat{flex-direction:column;text-align:center;padding:15px 5px;gap:9px;border-radius:18px}
+ .stat .tile{width:34px;height:34px;border-radius:11px}
+ .stat .i{width:19px;height:19px}
+ .lab{font-size:12px;line-height:1.35}
+ .num{font-size:clamp(17px,4.8vw,23px)}
+ .brand small,.optional{display:none}
+ .pill{padding:8px 12px;font-size:13px}
+ .hero{padding:36px 0 26px}
+ .lead{font-size:14px}
+ header.glass{padding:8px 10px;margin-top:10px;top:6px}
+ .row{gap:6px}
+ .brand{font-size:14px;gap:7px}
+ .logo{width:34px;height:34px;border-radius:11px}
 }
-@media(max-width:760px){ #rain{-webkit-mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b);mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b)}}
+@media(max-width:590px){
+ header.glass{border-radius:22px;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px}
+ .brand small{display:block;font-size:10px}
+ nav.row{display:grid;grid-template-columns:1fr 1.15fr 1.65fr;grid-column:1/-1}
+ #motion{position:absolute;top:8px;right:10px;width:38px;height:38px;min-height:38px}
+ nav .pill{font-size:clamp(11px,3.25vw,13px);padding:7px 4px;min-height:40px}
+ .stats{gap:6px;margin-bottom:14px}
+ .panel{padding:14px 10px;border-radius:22px}
+ .sec-head{margin:0 0 12px 5px}
+ .feat{gap:10px;border-radius:16px}
+ .feat .tile{width:34px;height:34px}
+ .feat .i{width:19px;height:19px}
+ .dev-card{padding:22px 10px}
+ .dev-name{font-size:22px}
+ .cta{gap:8px}
+ .lab{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.stat:hover,.feat:hover{transform:none}}
+
 @media(prefers-reduced-motion:reduce){.signal{animation-duration:45s}}
 </style>
 </head>
@@ -92,48 +133,43 @@ footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 
 <div class="wrap">
   <header class="glass">
     <a class="brand" href="/">
-      <div class="logo">⚡</div>
+      <div class="logo"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg></div>
       <div>OSINT HUB<small>SYSTEM INFO</small></div>
     </a>
-    <nav class="row">
+    <nav class="row" aria-label="Main navigation">
       <button type="button" class="pill" id="motion" aria-label="Pause background" title="Pause background">
         <svg class="i" viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 6v12M16 6v12"/><path class="play" fill="currentColor" d="M7 5v14l11-7Z"/></svg>
       </button>
-      <a class="pill" href="/"><span class="optional">🏠 </span>Home</a>
-      <a class="pill" href="/terminal"><span class="optional">⌨️ </span>Terminal</a>
-      <a class="pill primary" href="/admin/login?from=docs"><span class="optional">🛡️ </span>Admin</a>
+      <a class="pill" href="/"><span class="optional"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg> </span>Home</a>
+      <a class="pill" href="/terminal"><span class="optional"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6l6 6-6 6m9 0h7"/></svg> </span>Terminal</a>
+      <a class="pill primary" href="https://t.me/Yourr_aura" target="_blank" rel="noopener noreferrer"><span class="optional"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 21 3l-4 18-6-6 5-6-8 5z"/></svg></span>Owner</a>
     </nav>
   </header>
 
   <main>
     <section class="hero">
-      <div class="avatar">⚡</div>
       <div class="eyebrow">SYSTEM OVERVIEW</div>
       <h1>OSINT <span>HUB</span></h1>
-      <p class="lead">
-        Ek api wrapper serve system — multiple upstream OSINT apis ko aapke personal
-        <b>API keys</b> ke piche wrap karta hai: limits, expiry, access control, logging aur aapka
-        <b>custom response style</b> har key pe.
-      </p>
+      <p class="lead" lang="hi-Latn">Ek hi jagah se multiple OSINT APIs manage karo. Har <b>API key</b> ke liye access, limits, expiry aur <b>response format</b> set karo.</p>
     </section>
 
-    <section class="stats">
+    <section class="stats" aria-label="API statistics">
       <div class="stat glass">
-        <div class="tile">🎯</div>
+        <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg></div>
         <div>
           <div class="num">{{ '{:,}'.format(hits) }}</div>
           <div class="lab">Total API hits served</div>
         </div>
       </div>
       <div class="stat glass">
-        <div class="tile">🔑</div>
+        <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 12a6 6 0 1 0-2-2L2 19v3h5v-3h3v-3zM17 7h.1"/></svg></div>
         <div>
           <div class="num">{{ keys }}</div>
           <div class="lab">Keys issued</div>
         </div>
       </div>
       <div class="stat glass">
-        <div class="tile">✅</div>
+        <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7"/></svg></div>
         <div>
           <div class="num">200</div>
           <div class="lab">Clean JSON responses</div>
@@ -143,28 +179,66 @@ footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 
 
     <section class="panel glass">
       <div class="sec-head">
-        <div class="tile" style="width:36px;height:36px;font-size:17px">✨</div>
+        <div class="tile" style="width:36px;height:36px;font-size:17px"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></div>
         <h2>Features</h2>
       </div>
       <div class="feat-grid">
-        {% for em,t,d in [
-          ('🔑','Key system','Custom / random keys, edit, expire, extend, reset, disable'),
-          ('⏱️','Limits','Daily·per-minute ratelimits & fixed total cap (auto-disable)'),
-          ('🔌','Endpoint control','Global on/off switch + maintenance banner per endpoint'),
-          ('🎨','Response style','Per-key developer & JSON template override'),
-          ('🗂️','Search logs','Full request logs with search/filter, live previews'),
-          ('📈','Analytics','Daily volume, top endpoints & keys, success rate'),
-          ('🛡️','Security','Login attempt log with IP tracking'),
-          ('📘','/docs','Public API docs page auto-generated')
-        ] %}
         <div class="feat">
-          <div class="tile">{{ em }}</div>
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M13 12a6 6 0 1 0-2-2L2 19v3h5v-3h3v-3zM17 7h.1"/></svg></div>
           <div>
-            <b>{{ t }}</b>
-            <span>{{ d }}</span>
+            <b>Key system</b>
+            <span>Create, edit, extend, reset or disable API keys</span>
           </div>
         </div>
-        {% endfor %}
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 2h6m-3 3V2m0 12 4-4m2-3 2-2"/></svg></div>
+          <div>
+            <b>Limits</b>
+            <span>Daily and per-minute limits with automatic shutoff at the total cap</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0ZM12 18v4"/></svg></div>
+          <div>
+            <b>Endpoint control</b>
+            <span>Global on/off switch + maintenance banner per endpoint</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg></div>
+          <div>
+            <b>Response style</b>
+            <span>Per-key developer &amp; JSON template override</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></div>
+          <div>
+            <b>Search logs</b>
+            <span>Search and filter request logs with live previews</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M7 16v-4m6 4V5m6 11V9"/></svg></div>
+          <div>
+            <b>Analytics</b>
+            <span>Daily volume, top endpoints &amp; keys, success rate</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8 12l3 3 5-6"/></svg></div>
+          <div>
+            <b>Security</b>
+            <span>Login attempt log with IP tracking</span>
+          </div>
+        </div>
+        <div class="feat">
+          <div class="tile"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg></div>
+          <div>
+            <b>/docs</b>
+            <span>Automatically generated public API documentation</span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -173,8 +247,8 @@ footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 
       <p class="dev-name">{{ developer }}</p>
       <div class="divider"></div>
       <div class="cta">
-        <a class="pill primary" href="/docs">📘 API Docs</a>
-        <a class="pill" href="/">🏠 Home</a>
+        <a class="pill primary" href="/docs"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg> API Docs</a>
+        <a class="pill" href="/"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg> Home</a>
       </div>
     </section>
   </main>
@@ -185,18 +259,29 @@ footer{text-align:center;color:var(--muted);padding:34px 0 10px;font:12.5px/1.4 
 <script>
 const rain=document.querySelector('#rain');
 function drawRain(){
-  const count=Math.max(2,Math.ceil(rain.clientWidth/220)),width=rain.clientWidth/count;
+  const W=rain.clientWidth,H=rain.clientHeight;
+  if(!W||!H)return;
+  const count=Math.max(2,Math.min(6,Math.ceil(W/300))),width=W/count;
+  const scale=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(3200000/(W*(H+540))));
+  const tw=Math.ceil(width*scale),th=Math.round(540*scale);
+  const canvas=document.createElement('canvas');
+  canvas.width=tw;canvas.height=th;
+  const ctx=canvas.getContext('2d');
   const fragment=document.createDocumentFragment();
   const glyphs='01アイカサシヌマケナタハリツウエオチキミセラ3092ABCDEF<>/{}';
   let seed=729;
   function random(){seed=seed*16807%2147483647;return seed/2147483647}
   for(let j=0;j<count;j++){
-    const strip=document.createElement('div');
+    const strip=document.createElement('canvas');
     strip.className='signal';
-    const canvas=document.createElement('canvas');
-    canvas.width=2*width;canvas.height=1080;
-    const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.textAlign='center';
+    strip.width=tw;strip.height=Math.ceil((H+540)*th/540);
+    ctx.setTransform(tw/width,0,0,th/540,0,0);
+    ctx.clearRect(0,0,width,540);ctx.textAlign='center';
+    ctx.shadowBlur=0;ctx.globalAlpha=1;
     for(let x=10;x<width;x+=22){
+      const edge=Math.abs((j*width+x)/W-.5)*2;
+      const alpha=.055+.84*edge**(W<760?3:2);
+      ctx.globalAlpha=alpha;ctx.shadowBlur=0;
       const head=Math.floor(random()*30),length=8+Math.floor(random()*15),brightness=.42+random()*.56;
       if(random()<.28){
         const y=head*18;
@@ -205,7 +290,7 @@ function drawRain(){
           const trail=ctx.createLinearGradient(0,-170,0,14);
           trail.addColorStop(0,'#006aff00');trail.addColorStop(.92,'#0a91ffb0');trail.addColorStop(1,'#a4f9ff');
           ctx.fillStyle=trail;ctx.shadowBlur=13;ctx.shadowColor='#00afff';
-          ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=.09;ctx.fillRect(-6,-170,12,184);
+          ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=alpha*.09;ctx.fillRect(-6,-170,12,184);
           ctx.restore();
         }
       }
@@ -213,14 +298,15 @@ function drawRain(){
       for(let n=0;n<30;n++){
         const y=14+18*((head+30-n)%30);
         ctx.fillStyle=n===0?'#d0faff':n<3?'#52dcff':'#268bff';
-        ctx.globalAlpha=brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
+        ctx.globalAlpha=alpha*brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
         ctx.shadowBlur=n<2?10:0;ctx.shadowColor='#15bfff';
         ctx.fillText(glyphs[Math.floor(random()*glyphs.length)],x,y);
       }
     }
     strip.style.width=100/count+'%';
     strip.style.setProperty('--x',100*j/count+'%');
-    strip.style.setProperty('--strip','url('+canvas.toDataURL()+')');
+    const surface=strip.getContext('2d');
+    for(let y=0;y<strip.height;y+=th)surface.drawImage(canvas,0,y);
     strip.style.setProperty('--speed',5+random()*6+'s');
     strip.style.setProperty('--delay',-random()*17+'s');
     fragment.append(strip);
@@ -228,14 +314,20 @@ function drawRain(){
   rain.replaceChildren(fragment);
 }
 drawRain();
-let lastWidth=rain.clientWidth;
-new ResizeObserver(()=>{if(lastWidth!==rain.clientWidth){lastWidth=rain.clientWidth;drawRain()}}).observe(rain);
+let lastWidth=rain.clientWidth,lastHeight=rain.clientHeight,resizeTimer;
+new ResizeObserver(()=>{
+  if(lastWidth===rain.clientWidth&&lastHeight===rain.clientHeight)return;
+  lastWidth=rain.clientWidth;lastHeight=rain.clientHeight;
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(drawRain,160);
+}).observe(rain);
 const motion=document.querySelector('#motion');
 function setMotion(paused){
   document.body.classList.toggle('paused',paused);
   motion.title=paused?'Play background':'Pause background';
   motion.setAttribute('aria-label',motion.title);
 }
+setMotion(false);
 motion.onclick=()=>setMotion(!document.body.classList.contains('paused'));
 </script>
 </body>
