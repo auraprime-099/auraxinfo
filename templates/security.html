@@ -3,14 +3,63 @@
 {% block topbar_title %}Security{% endblock %}
 {% block content %}
 
-<div class="row" style="margin-bottom:16px">
-  <div><h2 style="font-size:24px">🛡️ Security</h2>
-    <div class="sub">Panel login attempts</div></div>
-  <div style="margin-left:auto;display:flex;gap:10px">
+<div class="row" style="margin-bottom:16px;align-items:center">
+  <div><h2 style="font-size:24px">🛡️ Security &amp; IP Ban</h2>
+    <div class="sub">Decoy login gate, auto IP ban (5 fails / 15m → 24h block), and login history</div></div>
+  <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap">
     <span class="chip" style="color:#fca5a5;border-color:rgba(239,68,68,.4)">{{ failed }} failed</span>
+    <span class="chip" style="color:#fbbf24;border-color:rgba(251,191,36,.4)">{{ banned|length }} banned IPs</span>
     <span class="chip" style="color:#4ade80;border-color:rgba(34,197,94,.4)">{{ ok }} success</span>
   </div>
 </div>
+
+{% if session.get('admin_id') %}
+<div class="card card-pad" style="margin-bottom:16px">
+  <div class="section-title" style="margin-bottom:6px"><span class="em">🗝️</span> Secret Real Login Gate</div>
+  <div class="sub" style="margin-bottom:12px">Normal <b>/admin/login</b> shows a fake decoy page. Only opening with your secret gate code unlocks the real login form.</div>
+  <div class="row" style="align-items:center;gap:10px;margin-bottom:12px">
+    <code class="code-block" style="flex:1;padding:10px 14px;font-size:12.5px;word-break:break-all;margin:0">{{ request.host_url.rstrip('/')|replace('http://','https://') }}/admin/login?gate={{ gate_code }}</code>
+    <button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText('{{ request.host_url.rstrip('/')|replace('http://','https://') }}/admin/login?gate={{ gate_code }}');this.textContent='Copied!';setTimeout(()=>this.textContent='Copy Link',1500)">Copy Link</button>
+  </div>
+  <form method="POST" action="/admin/security/gate" class="row" style="align-items:center;gap:10px">
+    <input type="text" name="gate_code" value="{{ gate_code }}" minlength="6" maxlength="64" placeholder="New secret gate code" style="flex:1;min-width:200px;padding:10px 14px">
+    <button type="submit" class="btn btn-prime btn-sm">Update Secret Code</button>
+  </form>
+</div>
+
+<div class="card card-pad" style="margin-bottom:16px">
+  <div class="row" style="align-items:center;margin-bottom:12px">
+    <div class="section-title"><span class="em">🚫</span> Banned IPs</div>
+    <form method="POST" action="/admin/security/ban" class="row" style="margin-left:auto;gap:8px;align-items:center">
+      <input type="text" name="ip" placeholder="IP to ban (e.g. 1.2.3.4)" required style="width:185px;padding:8px 12px;font-size:12px">
+      <input type="text" name="reason" placeholder="Reason" style="width:140px;padding:8px 12px;font-size:12px">
+      <button type="submit" class="btn btn-danger btn-sm">Ban IP</button>
+    </form>
+  </div>
+  <div class="tbl-box">
+    <table class="tbl">
+      <thead><tr><th>IP</th><th>REASON</th><th>FAILS</th><th>BANNED UNTIL</th><th style="text-align:right">ACTION</th></tr></thead>
+      <tbody>
+      {% for b in banned %}
+      <tr>
+        <td class="mono"><b>{{ b.ip }}</b></td>
+        <td class="small">{{ b.reason or 'auto-ban' }}</td>
+        <td class="mono">{{ b.fails }}</td>
+        <td class="small muted">{{ b.banned_until|fmt_dt }}</td>
+        <td style="text-align:right">
+          <form method="POST" action="/admin/security/unban" style="display:inline">
+            <input type="hidden" name="ip" value="{{ b.ip }}">
+            <button type="submit" class="btn btn-green btn-sm">Unban</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      {% if not banned %}<tr><td colspan="5" style="text-align:center;padding:22px;color:#7a93b8">No IPs currently banned.</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <div class="card">
   <div style="padding:14px 18px;border-bottom:1px solid var(--line)" class="section-title">
@@ -24,8 +73,13 @@
         <td><b class="mono">{{ a.username }}</b></td>
         <td><span class="chip">{{ a.role }}</span></td>
         <td class="mono small">{{ a.ip }}</td>
-        <td>{% if a.status=='success' %}<span class="badge b-green"><i></i>success</span>
-            {% else %}<span class="badge b-red"><i></i>invalid</span>{% endif %}</td>
+        <td>
+          {% if a.status=='success' %}<span class="badge b-green"><i></i>success</span>
+          {% elif a.status=='decoy_invalid' %}<span class="badge b-amber"><i></i>decoy trap</span>
+          {% elif a.status=='bad_gate' %}<span class="badge b-amber"><i></i>bad gate</span>
+          {% elif a.status=='ip_banned' %}<span class="badge b-red"><i></i>ip banned</span>
+          {% else %}<span class="badge b-red"><i></i>{{ a.status }}</span>{% endif %}
+        </td>
         <td class="small muted">{{ a.created_at|fmt_dt }}</td>
       </tr>
       {% endfor %}
