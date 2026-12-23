@@ -3904,6 +3904,10 @@ def docs():
 def terminal_page():
     return redirect("/")
 
+@app.route("/plans")
+def plans_page():
+    return render_template("plans.html", developer=developer_name())
+
 @app.route("/info")
 def info():
     hits = 0
