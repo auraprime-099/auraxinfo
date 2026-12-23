@@ -13,23 +13,21 @@
   </div>
 </div>
 
-<div class="card card-pad" style="margin-bottom:16px">
-  <form method="GET" class="filters">
-    <input type="search" name="q" value="{{ q }}" placeholder="Search term / key / key id…">
-    <select name="ep">
-      <option value="">All endpoints</option>
-      {% for e in eps %}<option value="{{ e.slug }}" {{ 'selected' if ep==e.slug }}>{{ e.name }} ({{ e.slug }})</option>{% endfor %}
-    </select>
-    <select name="status">
-      <option value="">All status</option>
-      <option value="ok" {{ 'selected' if status=='ok' }}>✅ OK only</option>
-      <option value="fail" {{ 'selected' if status=='fail' }}>⚠️ Failed only</option>
-    </select>
-    <input type="date" name="date" value="{{ date }}" style="width:auto">
-    <button class="btn btn-prime">Apply</button>
-    <a class="btn" href="/admin/logs">Clear</a>
-  </form>
-</div>
+<form method="GET" class="log-filters" style="margin-bottom:16px">
+  <input type="search" name="q" value="{{ q }}" aria-label="Search term, key or key ID" placeholder="Search term / key / key ID…">
+  <select name="ep" aria-label="Endpoint">
+    <option value="">All endpoints</option>
+    {% for e in eps %}<option value="{{ e.slug }}" {{ 'selected' if ep==e.slug }}>{{ e.name }} ({{ e.slug }})</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="Status">
+    <option value="">All status</option>
+    <option value="ok" {{ 'selected' if status=='ok' }}>✅ OK only</option>
+    <option value="fail" {{ 'selected' if status=='fail' }}>⚠️ Failed only</option>
+  </select>
+  <input type="date" name="date" value="{{ date }}" aria-label="Request date">
+  <button type="submit">Apply</button>
+  <a href="/admin/logs">Clear</a>
+</form>
 
 <div class="card">
   <div class="tbl-box">
