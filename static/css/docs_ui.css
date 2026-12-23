@@ -490,3 +490,109 @@ body.docs-ui .pagefoot {
     animation-duration: 45s;
   }
 }
+
+/* Logs filter bar (exact user-supplied responsive grid) */
+body.docs-ui .log-filters {
+  color-scheme: dark;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(175px, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: clamp(14px, 1.5vw, 24px);
+  margin: 0 0 16px 0;
+  border: 1px solid #91cfff47;
+  border-radius: 26px;
+  background: linear-gradient(125deg, #ffffff12, transparent 55%), #081932c9;
+  box-shadow: inset 0 1px 1px #ffffff30, 0 12px 32px #0002;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  font: 15px/1.4 system-ui, sans-serif;
+}
+body.docs-ui .log-filters,
+body.docs-ui .log-filters * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body.docs-ui .log-filters :is(input, select, button, a) {
+  display: block;
+  width: 100% !important;
+  height: 48px !important;
+  padding: 0 15px !important;
+  margin: 0 !important;
+  border-radius: 15px !important;
+  border: 1px solid #80bffc40 !important;
+  background: #020c20bf !important;
+  color: #edf5ff !important;
+  font: inherit;
+  transition: border-color .18s, box-shadow .18s;
+  box-shadow: none !important;
+}
+body.docs-ui .log-filters input::placeholder {
+  color: #acbfd7;
+  opacity: 1;
+}
+body.docs-ui .log-filters select,
+body.docs-ui .log-filters input[type=date] {
+  cursor: pointer;
+}
+body.docs-ui .log-filters select {
+  appearance: auto;
+}
+body.docs-ui .log-filters option {
+  background: #07152c;
+  color: white;
+}
+body.docs-ui .log-filters input[type=date]::-webkit-date-and-time-value {
+  text-align: left;
+}
+body.docs-ui .log-filters :is(button, a) {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  padding-inline: 24px !important;
+  border-radius: 24px !important;
+  background: #ffffff12 !important;
+  font-weight: 600;
+  box-shadow: inset 0 1px 2px #ffffff29 !important;
+}
+body.docs-ui .log-filters button[type=submit] {
+  background: linear-gradient(145deg, #91eaff, #4097ff) !important;
+  color: #03172e !important;
+  border-color: #b5edff !important;
+  box-shadow: inset 0 1px 2px #fffa, 0 4px 18px #008cff33 !important;
+}
+body.docs-ui .log-filters :is(input, select, button, a):hover {
+  border-color: #8bd5ff !important;
+}
+body.docs-ui .log-filters :is(input, select, button, a):focus-visible {
+  outline: 2px solid #82dfff !important;
+  outline-offset: 2px;
+}
+@media (max-width: 1050px) {
+  body.docs-ui .log-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  body.docs-ui .log-filters :is(input[type=search], input[type=text], input[type=date]) {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 680px) {
+  body.docs-ui .log-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    border-radius: 21px;
+  }
+  body.docs-ui .log-filters :is(input, select) {
+    padding-inline: 10px !important;
+    font-size: 16px;
+  }
+}
+@media (max-width: 390px) {
+  body.docs-ui .log-filters select {
+    grid-column: span 2;
+  }
+}
