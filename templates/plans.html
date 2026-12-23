@@ -1,0 +1,221 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSINT HUB · Plans</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2f8ff;font:15px/1.5 "Segoe UI",Arial,sans-serif;background:radial-gradient(ellipse at 8% 25%,#0a418a88,transparent 40%),radial-gradient(ellipse at 93% 42%,#154bb879,transparent 44%),#030a1d;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(#87ccff40 .8px,transparent 1px);background-size:22px 22px;-webkit-mask-image:linear-gradient(90deg,black,transparent 46%,black);mask-image:linear-gradient(90deg,black,transparent 46%,black)}
+main{position:relative;width:min(1120px,92%);margin:auto;padding:28px 0 60px}
+nav,aside,.line,.logo,.tag,header{display:flex;align-items:center;gap:12px}nav,.line{justify-content:space-between}
+.logo{font-size:21px;font-weight:700;letter-spacing:-.6px}
+svg{width:38px;height:38px;stroke:#8ee7ff;stroke-width:1.5;fill:none}
+.tag,small{font:600 11px/1.4 Consolas,monospace;color:#93daff;letter-spacing:1.6px;text-transform:uppercase}
+.tag{border:1px solid #76c5ff44;padding:7px 13px;border-radius:30px;background:#399fff12}
+header{flex-direction:column;text-align:center;padding:49px 0 38px}
+h1,h2,p{margin:0}h1{font-size:clamp(40px,5vw,68px);letter-spacing:-.065em;line-height:1.1}
+h1 span{background:linear-gradient(110deg,#b9f3ff,#529bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+p,li{color:#c3d3ee}header p{font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+article,aside{border-radius:26px;border:1px solid #94cfff40;background:linear-gradient(140deg,#ffffff12,transparent 50%),#081832bd;box-shadow:inset 0 1px 1px #ffffff33,0 16px 45px #0002;padding:22px;backdrop-filter:blur(16px)}
+article{display:flex;flex-direction:column}
+article.active{border-color:#65d8ff;background:linear-gradient(150deg,#124890aa,#071731 85%);box-shadow:0 0 35px #0c89ff24,inset 0 1px 2px #d1ffff66}
+h2{font-size:21px;letter-spacing:-.6px}
+strong{display:block;font-size:38px;letter-spacing:-2px;margin-top:15px;line-height:1.25}
+strong+p{font-size:14px;color:#adc3e4}
+ul{list-style:none;padding:16px 0 0;margin:19px 0 0;border-top:1px solid #9ecfff30}
+li{display:flex;gap:10px;margin:7px 0;font-size:14px}li:before{content:"✓";color:#68dbff}
+aside{display:block;padding:25px;margin-top:20px;gap:22px}aside p{font-size:14px;margin-top:4px}
+footer{text-align:center;color:#92a8ca;font-size:13px;margin:23px 0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:22px;padding:10px;border:1px solid #91d9ff55;background:#459aff17;font-weight:600;margin-top:15px}
+button:hover{background:#459aff40}
+.active button{background:linear-gradient(115deg,#91edff,#439aff);color:#031b39}
+:focus-visible{outline:2px solid #8cddff;outline-offset:3px}
+.calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start;margin-top:20px}
+label{font-size:14px;color:#dbeaff;font-weight:600}
+input[type=number]{display:block;width:100%;border-radius:13px;border:1px solid #ffffff35;background:#020c20aa;padding:11px 14px;margin:8px 0 12px;font-size:17px;color:white;color-scheme:dark}
+input[type=range]{width:100%;accent-color:#64ccff;margin:0}
+output{display:block;grid-column:1/-1;border:0;padding:0}
+output strong{font-size:36px;margin:3px 0;color:#97e5ff}
+#formula,.hint{display:block;font-size:13px;color:#b3cdeb}
+.hint{margin-top:20px;border-top:1px solid #ffffff19;padding-top:14px}
+header{padding:32px 0}
+header h1{font-size:clamp(38px,5vw,58px)}
+.custom-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#toggle{margin:0 0 0 auto;flex:none;padding:10px 16px;cursor:pointer;white-space:nowrap}
+#toggle:hover{background:#1667ad55}
+#toggle[aria-expanded=true]{font:22px/1 system-ui;letter-spacing:0;border-radius:50%;padding:0;width:38px;height:38px;justify-content:center}
+#details:not([hidden]){animation:appear .22s ease-out}
+@keyframes appear{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.contact{margin-top:auto;text-align:center;padding-top:18px}
+.contact a{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;min-height:44px;padding:8px 4px;text-decoration:none;color:#f0f5ff;background:linear-gradient(#ffffff0d,#ffffff03),#122139;border:1px solid #bdcee646;box-shadow:inset 0 1px 1px #fff2;border-radius:19px;font-weight:600;transition:background .2s}
+.contact a:hover,.contact a:focus-visible{background:#243850}
+.contact a b{font-size:15px;font-weight:600}
+.contact a svg{position:absolute;right:13px;width:15px;height:15px;stroke:#aec1d9;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+article:nth-child(2){border-color:#54bfff99;background:linear-gradient(145deg,#124387ac,#081b38)}
+article li:first-child{color:#90e0ff;font-weight:600}
+
+body{background:radial-gradient(ellipse at 0 18%,#0a2c59,transparent 44%),radial-gradient(ellipse at 100% 30%,#0f2959,transparent 45%),#03091a}
+body:before{opacity:.28}
+#rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;opacity:.68;contain:strict}
+.signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);animation:flow var(--speed) linear var(--delay) infinite}
+@keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
+.paused .signal{animation-play-state:paused}
+#motion .play,.paused #motion .pause{display:none}
+.paused #motion .play{display:block}
+@media(prefers-reduced-motion:reduce){.signal{animation-duration:45s}}
+nav{border:1px solid #d7e8ff33;background:linear-gradient(140deg,#ffffff0d,transparent 50%),#09162dec;box-shadow:inset 0 1px 1px #ffffff36,0 10px 30px #0003;padding:11px 14px 11px 19px;border-radius:35px}
+.actions,.actions a,.actions button{display:flex;align-items:center;gap:9px}
+.actions a,.actions button{margin:0;text-decoration:none;background:#ffffff08;border:1px solid #ffffff24;box-shadow:inset 0 1px 1px #ffffff14;color:#edf4ff;font-size:14px;padding:0 18px;height:42px;justify-content:center;border-radius:22px;font-weight:600;cursor:pointer;transition:background .2s}
+.actions a:hover,.actions button:hover{background:#ffffff1a}
+#motion{width:42px;padding:0}
+.actions svg{width:18px;height:18px;stroke:#bfd8ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+article,aside{background:linear-gradient(145deg,#ffffff0c,transparent 50%),#09162be8;border-color:#bbd9ff38;backdrop-filter:none}
+.logo{color:inherit;text-decoration:none;border-radius:10px}.logo:hover{color:#b6e7ff}
+
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){nav{flex-wrap:wrap;border-radius:24px;position:relative;padding:12px}.actions{width:100%;gap:6px}.actions a,.actions button{flex:1;padding:0 4px;font-size:13px;gap:5px}#motion{position:absolute;top:10px;right:12px;flex:none}.logo{font-size:18px}.logo svg{width:34px}.actions svg{width:16px}main{padding-top:12px}}
+@media(max-width:570px){.grid{gap:9px}article{padding:15px 12px;border-radius:20px}article h2{font-size:17px}article strong{font-size:clamp(23px,6vw,31px)}article p,article strong+p,li,button{font-size:12px}li{gap:4px;align-items:flex-start}ul{padding-top:7px;margin-top:12px;margin-bottom:10px}.calc{grid-template-columns:1fr;gap:16px 12px}.calc label{font-size:12px}input[type=number]{padding:10px;font-size:16px}aside{padding:18px}.tag{font-size:10px;letter-spacing:1px}.custom-head{flex-wrap:wrap}#toggle[aria-expanded=false]{margin:0}#toggle[aria-expanded=true]{position:absolute;top:13px;right:13px}.custom-head h2{padding-right:35px}.custom-head p{margin-top:10px}.contact a{font-size:13px;gap:3px}.contact{padding-top:6px}.contact a svg{display:none}.contact a b{font-size:14px}}
+@media(max-width:360px){.grid{grid-template-columns:1fr}article{padding:20px}article li,.contact a{font-size:15px}}
+@media(prefers-reduced-motion:reduce){ #details:not([hidden]){animation:none}}
+</style>
+</head>
+<body>
+<div id="rain" aria-hidden="true"></div>
+<main id="home">
+<nav>
+  <a class="logo" aria-label="OSINT HUB home" href="/"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><ellipse cx="20" cy="20" rx="7" ry="16"/><path d="M4 20H36M7 11Q20 16 33 11M7 29Q20 24 33 29"/></svg>OSINT HUB</a>
+  <div class="actions">
+    <button id="motion" type="button" aria-label="Pause background"><svg viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 6v12M16 6v12"/><path class="play" d="M7 5v14l11-7Z"/></svg></button>
+    <a href="/terminal"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Terminal</a>
+    <a href="/docs"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg>Docs</a>
+    <a href="/info"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6M12 7v.5"/></svg>Info</a>
+  </div>
+</nav>
+<header><small>Public data APIs</small><h1>Choose your <span>plan</span></h1><p>Weather, air quality and public holiday data for your next project.</p></header>
+<div class="grid">
+  <article><h2>1 Month</h2><strong>₹200</strong><p>₹200 / month</p><ul><li>2,000 req/day</li><li>Weather forecasts</li><li>Public air quality data</li><li>Holiday calendar</li><li>For short projects</li></ul><div class="contact"><a href="https://t.me/Yourr_aura" target="_blank" rel="noopener noreferrer"><b>Contact</b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div></article>
+  <article><h2>3 Months</h2><strong>₹540</strong><p>₹180 / month</p><ul><li>4,000 req/day</li><li>Weather forecasts</li><li>Public air quality data</li><li>Holiday calendar</li><li>For seasonal reports</li></ul><div class="contact"><a href="https://t.me/Yourr_aura" target="_blank" rel="noopener noreferrer"><b>Contact</b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div></article>
+  <article><h2>6 Months</h2><strong>₹960</strong><p>₹160 / month</p><ul><li>5,000 req/day</li><li>Weather forecasts</li><li>Public air quality data</li><li>Holiday calendar</li><li>For half-year trends</li></ul><div class="contact"><a href="https://t.me/Yourr_aura" target="_blank" rel="noopener noreferrer"><b>Contact</b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div></article>
+  <article><h2>1 Year</h2><strong>₹1,800</strong><p>₹150 / month</p><ul><li>6,000 req/day</li><li>Weather forecasts</li><li>Public air quality data</li><li>Holiday calendar</li><li>For year-round tracking</li></ul><div class="contact"><a href="https://t.me/Yourr_aura" target="_blank" rel="noopener noreferrer"><b>Contact</b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div></article>
+</div>
+<aside>
+  <div class="custom-head">
+    <div><h2 id="heading">Custom plan</h2><p>Set your duration and daily request limit to see the total.</p></div>
+    <button type="button" id="toggle" class="tag" aria-expanded="false" aria-controls="details">Custom Pricing</button>
+  </div>
+  <div id="details" hidden>
+    <div class="calc">
+      <label>Months<input type="number" min="1" max="36" value="1" id="months" required><input type="range" min="1" max="36" value="1" id="duration" aria-label="Months"></label>
+      <label>Requests per day<input type="number" min="1" max="100000" value="2000" id="requests" required><input type="range" min="1" max="100000" value="2000" id="limit" aria-label="Daily requests"></label>
+      <output aria-live="polite"><small id="kind">Estimated total</small><strong id="price"></strong><span id="formula"></span></output>
+    </div>
+    <span class="hint">Choose 1–36 months and 1–1,00,000 requests/day. Each month uses the rate for the longest listed plan within your duration. Above its daily limit, each extra 1,000 requests/day adds ₹50 per month, prorated. Lower limits keep the base price.</span>
+  </div>
+</aside>
+<footer>OSINT HUB · {{ developer }} · Sample rates only</footer>
+</main>
+<script>
+const rain=document.querySelector('#rain');
+function drawRain(){
+  const W=rain.clientWidth,H=rain.clientHeight;
+  if(!W||!H)return;
+  const count=Math.max(2,Math.min(6,Math.ceil(W/300))),width=W/count;
+  const scale=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(3200000/(W*(H+540))));
+  const tw=Math.ceil(width*scale),th=Math.round(540*scale);
+  const canvas=document.createElement('canvas');
+  canvas.width=tw;canvas.height=th;
+  const ctx=canvas.getContext('2d');
+  const fragment=document.createDocumentFragment();
+  const glyphs='01アイカサシヌマケナタハリツウエオチキミセラ3092ABCDEF<>/{}';
+  let seed=729;
+  function random(){seed=seed*16807%2147483647;return seed/2147483647}
+  for(let j=0;j<count;j++){
+    const strip=document.createElement('canvas');
+    strip.className='signal';
+    strip.width=tw;strip.height=Math.ceil((H+540)*th/540);
+    ctx.setTransform(tw/width,0,0,th/540,0,0);
+    ctx.clearRect(0,0,width,540);ctx.textAlign='center';
+    ctx.shadowBlur=0;ctx.globalAlpha=1;
+    for(let x=10;x<width;x+=22){
+      const edge=Math.abs((j*width+x)/W-.5)*2;
+      const alpha=.055+.84*edge**(W<760?3:2);
+      ctx.globalAlpha=alpha;ctx.shadowBlur=0;
+      const head=Math.floor(random()*30),length=8+Math.floor(random()*15),brightness=.42+random()*.56;
+      if(random()<.28){
+        const y=head*18;
+        for(const offset of [-540,0,540]){
+          ctx.save();ctx.translate(x,y+offset);
+          const trail=ctx.createLinearGradient(0,-170,0,14);
+          trail.addColorStop(0,'#006aff00');trail.addColorStop(.92,'#0a91ffb0');trail.addColorStop(1,'#a4f9ff');
+          ctx.fillStyle=trail;ctx.shadowBlur=13;ctx.shadowColor='#00afff';
+          ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=alpha*.09;ctx.fillRect(-6,-170,12,184);
+          ctx.restore();
+        }
+      }
+      ctx.font=(12+Math.floor(random()*4))+'px Consolas,monospace';
+      for(let n=0;n<30;n++){
+        const y=14+18*((head+30-n)%30);
+        ctx.fillStyle=n===0?'#d0faff':n<3?'#52dcff':'#268bff';
+        ctx.globalAlpha=alpha*brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
+        ctx.shadowBlur=n<2?10:0;ctx.shadowColor='#15bfff';
+        ctx.fillText(glyphs[Math.floor(random()*glyphs.length)],x,y);
+      }
+    }
+    strip.style.width=100/count+'%';
+    strip.style.setProperty('--x',100*j/count+'%');
+    const surface=strip.getContext('2d');
+    for(let y=0;y<strip.height;y+=th)surface.drawImage(canvas,0,y);
+    strip.style.setProperty('--speed',5+random()*6+'s');
+    strip.style.setProperty('--delay',-random()*17+'s');
+    fragment.append(strip);
+  }
+  rain.replaceChildren(fragment);
+}
+drawRain();
+let lastWidth=rain.clientWidth,lastHeight=rain.clientHeight,resizeTimer;
+new ResizeObserver(()=>{
+  if(lastWidth===rain.clientWidth&&lastHeight===rain.clientHeight)return;
+  lastWidth=rain.clientWidth;lastHeight=rain.clientHeight;
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(drawRain,160);
+}).observe(rain);
+const motion=document.querySelector('#motion');
+function setMotion(paused){
+  document.body.classList.toggle('paused',paused);
+  motion.title=paused?'Play background':'Pause background';
+  motion.setAttribute('aria-label',motion.title);
+}
+setMotion(false);
+motion.onclick=()=>setMotion(!document.body.classList.contains('paused'));
+
+const tiers=[[1,2000,200],[3,4000,540],[6,5000,960],[12,6000,1800]];
+const el=id=>document.getElementById(id);
+const toggle=el('toggle');
+function expand(open){
+  el('details').hidden=!open;
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.textContent=open?'×':'Custom Pricing';
+  toggle.setAttribute('aria-label',open?'Close custom pricing':'Custom pricing');
+  if(open)requestAnimationFrame(()=>toggle.closest('aside').scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
+}
+toggle.onclick=()=>expand(el('details').hidden);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!el('details').hidden){expand(false);toggle.focus()}});
+const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+function update(){
+  const m=el('months').valueAsNumber,q=el('requests').valueAsNumber;
+  const valid=el('months').validity.valid&&el('requests').validity.valid;
+  const chosen=tiers.findIndex(([duration,limit])=>valid&&duration===m&&limit===q);
+  el('kind').textContent=chosen<0?'Custom total':'Plan total';
+  if(!valid){el('price').textContent='—';el('formula').textContent='Enter whole numbers within the limits below.';return}
+  const [term,quota,price]=tiers.filter(t=>m>=t[0]).pop();
+  const base=price/term,extra=Math.max(0,q-quota)*.05;
+  el('price').textContent=money((base+extra)*m);
+  el('formula').textContent=m+' × '+money(base+extra)+' / month'+(extra?' (includes '+money(extra)+' extra per month)':'');
+}
+for(const [field,slider] of [['months','duration'],['requests','limit']]){
+  el(field).oninput=()=>{if(el(field).validity.valid)el(slider).value=el(field).value;update()};
+  el(slider).oninput=()=>{el(field).value=el(slider).value;update()};
+}
+update();
+</script>
+</body>
+</html>
