@@ -136,6 +136,9 @@ article.glass{background-color:#051329a6}
 
 #rain{opacity:.95}
 .param{color:#afdcff;border-color:#5dafff33;background:#279aff12}
+.resp-well{align-items:flex-start;padding:10px 10px 10px 14px;gap:8px}
+.resp-pre{margin:0;flex:1;min-width:0;max-height:260px;overflow:auto;white-space:pre;scrollbar-width:thin}
+.resp-pre code{font-size:11.5px;line-height:1.5;color:#bfeaff;overflow-wrap:normal;display:block}
 </style>
 </head>
 <body>
@@ -177,6 +180,9 @@ article.glass{background-color:#051329a6}
 <div class="field row"><code>{{ e.term_param or 'term' }}</code> Search value <span class="param">Required</span></div>
 <details><summary class="row between">Example request<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="row well between"><code>{{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
+</details>
+<details><summary class="row between">Sample response<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div class="row well between resp-well"><pre class="resp-pre"><code class="sample-json" data-slug="{{ e.slug }}"></code></pre><button data-copy class="icon" aria-label="Copy sample response"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
 </details>
 </article>
 {% endfor %}
@@ -264,6 +270,188 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&e.target===input)clearButton.click();
 });
 filterApis();
+const FOOTER_SAMPLE = {
+  key_details: { used_today: 12, daily_limit: 100, valid_days: 0, expires_on: "Lifetime" },
+  developer: {{ developer|tojson }},
+  success: true,
+  status_code: 200,
+  http_status: 200
+};
+const SAMPLES = {
+  num: {
+    query: "98XXXXXX10",
+    total: 1,
+    records: [{
+      mobile: "98XXXXXX10",
+      name: "DEMO USER",
+      fname: "FATHER NAME",
+      address: "Sector 10, Sample City, State, 110001",
+      alt: "99XXXXXX00",
+      circle: "JIO DELHI",
+      id: "XXXX-XXXX-1234",
+      email: null
+    }],
+    response_time_ms: 420,
+    usage_tracked: true
+  },
+  tg: {
+    result: {
+      country: "India",
+      country_code: "+91",
+      msg: "Details fetched",
+      number: "98XXXXXX10",
+      tg_username: "example_user",
+      tg_id: "123456789"
+    },
+    status: true,
+    cached: false,
+    response_time_ms: 380,
+    usage_tracked: true
+  },
+  numpak: {
+    query: "03001234567",
+    total: 1,
+    records: [{ name: "DEMO USER", mobile: "03001234567", cnic: "XXXXX-XXXXXXX-X", address: "Lahore, Punjab" }],
+    response_time_ms: 610,
+    usage_tracked: true
+  },
+  osint: {
+    query: "user@example.com",
+    type: "email",
+    total: 2,
+    status: "exposed",
+    risk_score: 42,
+    risk_label: "Moderate",
+    sources: { xposedornot: { count: 1 }, leakcheck: { count: 1 } },
+    cached: false,
+    response_time_ms: 890,
+    usage_tracked: true
+  },
+  ip: {
+    ip: "8.8.8.8",
+    status: "success",
+    country: "United States",
+    regionName: "Virginia",
+    city: "Ashburn",
+    isp: "Google LLC",
+    org: "Google Public DNS",
+    mobile: false,
+    proxy: false
+  },
+  aadhr: {
+    query: "XXXX-XXXX-1234",
+    total: 1,
+    records: [{ name: "DEMO USER", mobile: "98XXXXXX10", address: "Sample City, State, 110001", circle: "AIRTEL" }],
+    response_time_ms: 540,
+    usage_tracked: true
+  },
+  pincode: {
+    pincode: "110001",
+    total: 2,
+    records: [{ name: "Connaught Place", branch_type: "Sub Office", district: "New Delhi", state: "Delhi" }],
+    response_time_ms: 424,
+    usage_tracked: true
+  },
+  ifsc: {
+    IFSC: "SBIN0000691",
+    BANK: "State Bank of India",
+    BRANCH: "NEW DELHI MAIN BRANCH",
+    CITY: "NEW DELHI",
+    STATE: "DELHI",
+    MICR: "110002087",
+    NEFT: true,
+    RTGS: true,
+    UPI: true
+  },
+  insta: {
+    username: "instagram",
+    full_name: "Instagram",
+    is_private: false,
+    is_verified: true,
+    followers: 685000000,
+    following: 120,
+    posts: 7800,
+    data_source: "Storynavigation IG",
+    response_time_ms: 620,
+    usage_tracked: true
+  },
+  snap: {
+    username: "teamsnapchat",
+    display_name: "Team Snapchat",
+    avatar_url: "https://app.snapchat.com/web/deeplink/snapcode?...",
+    response_time_ms: 223,
+    usage_tracked: true
+  },
+  domain: {
+    domain: "google.com",
+    ip: "142.250.xxx.xxx",
+    nameservers: ["ns1.google.com", "ns2.google.com"],
+    registrar: "MarkMonitor Inc.",
+    http_status: 200,
+    response_time_ms: 362,
+    usage_tracked: true
+  },
+  leak: {
+    status: true,
+    query: "user@example.com",
+    total: 2,
+    data: {
+      source1: { title: "Sample Source A", records: [{ Email: "user@example.com", FullName: "DEMO USER" }] }
+    },
+    response_time_ms: 920,
+    usage_tracked: true
+  },
+  image: {
+    prompt: "sunset over mountains",
+    image_url: "https://cdn.example.com/generated.png",
+    aspect_ratio: "1:1",
+    resolution: "1024x1024",
+    response_time_ms: 2450,
+    usage_tracked: true
+  },
+  imei: {
+    imei: "861536030196001",
+    valid_luhn: true,
+    tac: "86153603",
+    brand: "Xiaomi",
+    model: "Redmi Note Series",
+    response_time_ms: 35,
+    usage_tracked: true
+  },
+  upi: {
+    vpa: "success@razorpay",
+    valid: true,
+    name: "RAZORPAY TEST",
+    psp: "Razorpay",
+    response_time_ms: 480,
+    usage_tracked: true
+  },
+  ff: {
+    uid: "1977753857",
+    nickname: "DEMO_PLAYER",
+    region: "IND",
+    level: 68,
+    likes: 12450,
+    guild: "AURA_GUILD",
+    response_time_ms: 473,
+    usage_tracked: true
+  },
+  vehicle: {
+    registration: "XX00XX0000",
+    owner_name: "DEMO OWNER",
+    maker_model: "MARUTI SWIFT VXI",
+    fuel_type: "PETROL",
+    rto: "AHMEDABAD",
+    status: "ACTIVE",
+    response_time_ms: 816,
+    usage_tracked: true
+  }
+};
+document.querySelectorAll('.sample-json').forEach(el => {
+  const slug = el.dataset.slug;
+  const data = SAMPLES[slug] || { query: "EXAMPLE", total: 1, records: [{ status: "ok" }], response_time_ms: 120, usage_tracked: true };
+  el.textContent = JSON.stringify(data, null, 2) + ",\n" + JSON.stringify(FOOTER_SAMPLE, null, 2);
+});
 let timer;
 document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=async()=>{
  const code=button.parentElement.querySelector('code');
