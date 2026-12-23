@@ -4011,7 +4011,7 @@ def _ban_ip(ip, reason, fails=0, hours=24):
     )
     conn.commit(); conn.close()
 
-def _record_fail_and_maybe_ban(ip, reason, window_min=15, limit=5, ban_hours=24):
+def _record_fail_and_maybe_ban(ip, reason, window_min=15, limit=3, ban_hours=24):
     since = (datetime.now() - timedelta(minutes=window_min)).strftime("%Y-%m-%d %H:%M:%S")
     conn = db()
     cnt = conn.execute(
@@ -4053,9 +4053,11 @@ def admin_login():
     if not session.get("gate_ok"):
         if request.method == "POST":
             u = request.form.get("username", "").strip()
-            log_login_attempt(u[:60] or "—", "decoy", "decoy_invalid")
-            now_banned = _record_fail_and_maybe_ban(ip, "brute force on login")
-            time.sleep(0.6)
+            p = request.form.get("password", "")
+            label = u[:60] if u else ("(empty)" if not p else "(blank-user)")
+            log_login_attempt(label, "decoy", "decoy_invalid")
+            now_banned = _record_fail_and_maybe_ban(ip, "empty/fake login on decoy")
+            time.sleep(0.5)
             if now_banned:
                 return Response("403 Forbidden — Too many failed attempts. IP blocked for 24h.", status=403)
             flash("Invalid username or password.", "danger")
