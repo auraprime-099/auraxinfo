@@ -1,0 +1,404 @@
+/* ============================================================================
+   AURA OSINT HUB — Inner Admin Panel theme matching /docs Matrix-Rain Glass UI
+   Loaded ONLY on inner admin pages (NOT login, NOT dashboard, NOT terminal).
+   ============================================================================ */
+
+:root {
+  color-scheme: dark;
+  --bg: #01071a;
+  --bg2: #03102a;
+  --card: rgba(5, 19, 41, 0.72);
+  --card2: rgba(10, 26, 62, 0.76);
+  --card3: rgba(14, 36, 82, 0.82);
+  --line: rgba(134, 207, 255, 0.16);
+  --line2: rgba(134, 207, 255, 0.28);
+  --line3: rgba(160, 224, 255, 0.45);
+  --text: #f4f8ff;
+  --muted: #bdcde6;
+  --dim: #8ea4c9;
+  --acc: #388dff;
+  --acc2: #83dfff;
+  --ice: #83dfff;
+  --r: 22px;
+  --r-sm: 14px;
+  --shadow: 0 16px 42px rgba(0, 0, 0, 0.38);
+}
+
+body.docs-ui {
+  background: #01071a !important;
+  color: var(--text) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif !important;
+}
+
+/* Remove old purple aurora orbs on docs-ui pages */
+body.docs-ui::before,
+body.docs-ui::after {
+  display: none !important;
+}
+
+/* Matrix-Rain Backdrop (same as /docs) */
+body.docs-ui .back {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 72% at 0 8%, rgba(0, 67, 153, 0.6), transparent),
+    radial-gradient(ellipse 45% 72% at 100% 30%, rgba(0, 51, 141, 0.8), transparent),
+    radial-gradient(ellipse 65% 52% at 50% -12%, #0b326b, transparent),
+    #01071a;
+}
+body.docs-ui .back::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 4%, rgba(21, 143, 255, 0.09) 10%, transparent 18%,
+    rgba(0, 102, 255, 0.08) 24%, transparent 34%, transparent 70%,
+    rgba(0, 102, 255, 0.13) 78%, transparent 84%,
+    rgba(40, 186, 255, 0.09) 92%, transparent
+  );
+  -webkit-mask-image: linear-gradient(black, transparent 85%);
+  mask-image: linear-gradient(black, transparent 85%);
+}
+body.docs-ui #rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(90deg, black, rgba(0,0,0,.6) 18%, rgba(0,0,0,.15) 35%, rgba(0,0,0,.07) 50%, rgba(0,0,0,.15) 65%, rgba(0,0,0,.6) 82%, black);
+  mask-image: linear-gradient(90deg, black, rgba(0,0,0,.6) 18%, rgba(0,0,0,.15) 35%, rgba(0,0,0,.07) 50%, rgba(0,0,0,.15) 65%, rgba(0,0,0,.6) 82%, black);
+}
+body.docs-ui .signal {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  height: calc(100% + 540px);
+  width: 25%;
+  background: var(--strip) repeat-y top left / 100% 540px;
+  animation: docsFlow var(--speed) linear var(--delay) infinite;
+}
+@keyframes docsFlow {
+  from { transform: translate3d(0, -540px, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+body.docs-ui.paused .signal {
+  animation-play-state: paused;
+}
+
+/* Sidebar — Blue-Cyan Glass */
+body.docs-ui .sidebar {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), transparent 38%), rgba(3, 16, 42, 0.78) !important;
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border-right: 1px solid rgba(134, 207, 255, 0.22) !important;
+  box-shadow: inset -1px 0 0 rgba(175, 223, 255, 0.14), 10px 0 36px rgba(0, 0, 0, 0.28);
+}
+body.docs-ui .logo-ic {
+  border-radius: 15px !important;
+  background: linear-gradient(145deg, #86eaff, #388dff) !important;
+  color: #021431 !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55), 0 4px 22px rgba(2, 138, 255, 0.35) !important;
+}
+body.docs-ui .logo-ic::after {
+  border-color: rgba(134, 234, 255, 0.45) !important;
+}
+body.docs-ui .side-head b {
+  color: #f4f8ff;
+  letter-spacing: 0.06em;
+}
+body.docs-ui .side-head small,
+body.docs-ui .side-label {
+  color: #93b4dc !important;
+}
+body.docs-ui .side-link {
+  border-radius: 14px !important;
+  color: #c6d8f2 !important;
+}
+body.docs-ui .side-link:hover {
+  background: rgba(131, 223, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+body.docs-ui .side-link.active {
+  background: linear-gradient(135deg, rgba(134, 234, 255, 0.24), rgba(56, 141, 255, 0.18)) !important;
+  border: 1px solid rgba(134, 207, 255, 0.35);
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 6px 20px rgba(0, 120, 255, 0.22);
+}
+body.docs-ui .side-link.active::before {
+  background: #83dfff !important;
+  box-shadow: 0 0 14px #56cfff !important;
+}
+body.docs-ui .side-foot {
+  border-top-color: rgba(134, 207, 255, 0.16) !important;
+  color: #a9c2e6 !important;
+}
+
+/* Topbar — Floating Glass Pill Bar */
+body.docs-ui .topbar {
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.09), transparent 40%), rgba(3, 16, 42, 0.82) !important;
+  backdrop-filter: blur(28px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(145%) !important;
+  border-bottom: 1px solid rgba(134, 207, 255, 0.22) !important;
+  box-shadow: 0 10px 30px rgba(0, 4, 22, 0.35);
+}
+body.docs-ui .topbar h1 {
+  background: linear-gradient(115deg, #dcf8ff, #6cd2ff 60%, #4e97ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+body.docs-ui .admin-chip {
+  background: rgba(6, 25, 69, 0.65) !important;
+  border: 1px solid rgba(134, 207, 255, 0.3) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+body.docs-ui .admin-chip small {
+  background: rgba(56, 141, 255, 0.18) !important;
+  border-color: rgba(131, 223, 255, 0.4) !important;
+  color: #a8e7ff !important;
+}
+
+/* Motion Toggle Button (same as /docs) */
+body.docs-ui #motion {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(134, 207, 255, 0.3);
+  color: #d8eeff;
+  cursor: pointer;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
+  transition: 0.2s ease;
+}
+body.docs-ui #motion:hover {
+  background: rgba(131, 223, 255, 0.2);
+  color: #fff;
+}
+body.docs-ui #motion svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.docs-ui #motion .play,
+body.docs-ui.paused #motion .pause {
+  display: none;
+}
+body.docs-ui.paused #motion .play {
+  display: block;
+}
+
+/* Glass Cards, Panels, Stats, Endpoints, Charts */
+body.docs-ui .card,
+body.docs-ui .ep-card,
+body.docs-ui .chart-card,
+body.docs-ui .mini-stat,
+body.docs-ui .stat,
+body.docs-ui .optcard,
+body.docs-ui .bulkbar,
+body.docs-ui .filters,
+body.docs-ui .hintbox,
+body.docs-ui .page-head {
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.09), transparent 36%, rgba(255, 255, 255, 0.02) 72%, rgba(255, 255, 255, 0.05)), rgba(5, 19, 41, 0.68) !important;
+  backdrop-filter: blur(26px) saturate(145%);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  border: 1px solid rgba(134, 207, 255, 0.24) !important;
+  border-radius: 24px !important;
+  box-shadow: inset 0 1px 1px rgba(175, 223, 255, 0.22), inset 0 -1px 1px rgba(255, 255, 255, 0.06), 0 14px 36px rgba(0, 0, 0, 0.32) !important;
+}
+body.docs-ui .card:hover,
+body.docs-ui .ep-card:hover,
+body.docs-ui .mini-stat:hover,
+body.docs-ui .stat:hover {
+  border-color: rgba(155, 228, 255, 0.45) !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.32), 0 16px 44px rgba(0, 48, 135, 0.26) !important;
+}
+body.docs-ui .page-head {
+  padding: 18px 22px;
+  margin-bottom: 18px;
+}
+body.docs-ui .section-title {
+  color: #f4f8ff;
+}
+body.docs-ui .hr {
+  border-top-color: rgba(134, 207, 255, 0.16) !important;
+}
+
+/* Inputs / Wells */
+body.docs-ui input[type=text],
+body.docs-ui input[type=password],
+body.docs-ui input[type=number],
+body.docs-ui input[type=date],
+body.docs-ui input[type=email],
+body.docs-ui input[type=search],
+body.docs-ui input:not([type]),
+body.docs-ui select,
+body.docs-ui textarea,
+body.docs-ui .code-block,
+body.docs-ui .ep-slug {
+  background: rgba(0, 7, 25, 0.62) !important;
+  border: 1px solid rgba(134, 207, 255, 0.22) !important;
+  color: #e8f3ff !important;
+  border-radius: 14px !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+body.docs-ui input:focus,
+body.docs-ui select:focus,
+body.docs-ui textarea:focus {
+  outline: none !important;
+  border-color: #84deff !important;
+  box-shadow: 0 0 0 2px rgba(132, 222, 255, 0.35), 0 0 24px rgba(52, 170, 255, 0.22) !important;
+}
+body.docs-ui .code-block,
+body.docs-ui .ep-slug,
+body.docs-ui code {
+  color: #83dfff !important;
+}
+body.docs-ui option {
+  background: #06132b;
+  color: #f4f8ff;
+}
+
+/* Buttons (Pill glass matching /docs) */
+body.docs-ui .btn,
+body.docs-ui .act-btn,
+body.docs-ui .copy-btn,
+body.docs-ui .menu-btn {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(134, 207, 255, 0.28) !important;
+  color: #eef6ff !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22) !important;
+  transition: 0.2s ease !important;
+}
+body.docs-ui .btn:hover,
+body.docs-ui .act-btn:hover,
+body.docs-ui .copy-btn:hover {
+  background: rgba(131, 223, 255, 0.18) !important;
+  border-color: rgba(155, 228, 255, 0.5) !important;
+  transform: translateY(-1px);
+}
+body.docs-ui .btn-prime {
+  background: linear-gradient(145deg, #86eaff, #388dff) !important;
+  color: #021431 !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 4px 22px rgba(2, 138, 255, 0.35) !important;
+}
+body.docs-ui .btn-prime:hover {
+  filter: brightness(1.08);
+}
+body.docs-ui .btn-green {
+  background: rgba(16, 185, 129, 0.18) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #86efac !important;
+}
+body.docs-ui .btn-danger {
+  background: rgba(239, 68, 68, 0.18) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #fca5a5 !important;
+}
+body.docs-ui .btn-icon {
+  border-radius: 999px !important;
+}
+
+/* Tables */
+body.docs-ui table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+body.docs-ui thead th {
+  background: rgba(2, 12, 34, 0.65) !important;
+  color: #9dc5ef !important;
+  border-bottom: 1px solid rgba(134, 207, 255, 0.22) !important;
+  letter-spacing: 0.08em;
+}
+body.docs-ui tbody td {
+  border-bottom: 1px solid rgba(134, 207, 255, 0.1) !important;
+  color: #e4efff;
+}
+body.docs-ui tbody tr:hover td {
+  background: rgba(56, 141, 255, 0.09) !important;
+}
+
+/* Badges, Tabs, Chips */
+body.docs-ui .badge,
+body.docs-ui .chip,
+body.docs-ui .kf-tab,
+body.docs-ui .seg {
+  border-radius: 999px !important;
+}
+body.docs-ui .kf-tab {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(134, 207, 255, 0.2);
+  color: #c0d4ef;
+}
+body.docs-ui .kf-tab.active,
+body.docs-ui .kf-tab:hover {
+  background: rgba(56, 141, 255, 0.25) !important;
+  border-color: rgba(131, 223, 255, 0.5) !important;
+  color: #fff !important;
+}
+body.docs-ui .b-blue,
+body.docs-ui .b-cyan {
+  background: rgba(22, 142, 237, 0.2) !important;
+  border: 1px solid rgba(113, 207, 255, 0.4) !important;
+  color: #79dcff !important;
+}
+
+/* Modals */
+body.docs-ui .modal-bg {
+  background: rgba(1, 5, 18, 0.72) !important;
+  backdrop-filter: blur(8px);
+}
+body.docs-ui .modal {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09), transparent 40%), rgba(5, 19, 43, 0.92) !important;
+  border: 1px solid rgba(134, 207, 255, 0.34) !important;
+  border-radius: 26px !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 24px 70px rgba(0, 0, 0, 0.55) !important;
+}
+body.docs-ui .modal-head,
+body.docs-ui .modal-foot {
+  border-color: rgba(134, 207, 255, 0.16) !important;
+}
+body.docs-ui .modal-x {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(134, 207, 255, 0.22) !important;
+  color: #dbeeff !important;
+}
+
+/* Flashes */
+body.docs-ui .flash {
+  border-radius: 16px !important;
+  backdrop-filter: blur(18px);
+}
+body.docs-ui .pagefoot {
+  color: #8ea9cf !important;
+}
+
+@media (max-width: 760px) {
+  body.docs-ui #rain {
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.7), rgba(0,0,0,.15) 28%, rgba(0,0,0,.06) 50%, rgba(0,0,0,.15) 72%, rgba(0,0,0,.7));
+    mask-image: linear-gradient(90deg, rgba(0,0,0,.7), rgba(0,0,0,.15) 28%, rgba(0,0,0,.06) 50%, rgba(0,0,0,.15) 72%, rgba(0,0,0,.7));
+  }
+  body.docs-ui .topbar {
+    padding: 10px 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.docs-ui .signal {
+    animation-duration: 45s;
+  }
+}
