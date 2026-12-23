@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Admin{% endblock %} · {{ developer }} · OSINT HUB</title>
-{% set _docs_ui = (request.endpoint != 'admin_dashboard') %}
+{% set _docs_ui = true %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 {% if _docs_ui %}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs_ui.css') }}?v=20261223b">{% endif %}
 <style>body{opacity:0}body.ready{opacity:1;transition:opacity .3s}</style>
