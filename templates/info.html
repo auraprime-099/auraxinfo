@@ -307,7 +307,7 @@ function drawRain(){
     strip.style.setProperty('--x',100*j/count+'%');
     const surface=strip.getContext('2d');
     for(let y=0;y<strip.height;y+=th)surface.drawImage(canvas,0,y);
-    strip.style.setProperty('--speed',5+random()*6+'s');
+    strip.style.setProperty('--speed',8+random()*5+'s');
     strip.style.setProperty('--delay',-random()*17+'s');
     fragment.append(strip);
   }
