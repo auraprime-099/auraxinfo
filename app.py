@@ -4050,7 +4050,9 @@ def admin_login():
         flash("Invalid username or password.", "danger")
         return render_template("login_decoy.html")
 
-    if not session.get("gate_ok"):
+    if not session.get("gate_ok") or request.args.get("from") == "docs":
+        if request.args.get("from") == "docs":
+            session.pop("gate_ok", None)
         if request.method == "POST":
             u = request.form.get("username", "").strip()
             p = request.form.get("password", "")
@@ -4081,6 +4083,7 @@ def admin_login():
                 flash("Account blocked. Admin se contact karo.", "danger")
                 return render_template("login.html")
             log_login_attempt(u, a["role"] if a["is_admin"] else "user", "success")
+            session.pop("gate_ok", None)
             if a["is_admin"]:
                 session["admin_id"] = a["id"]
                 session["admin_role"] = a["role"]
