@@ -284,8 +284,8 @@ def init_db():
             ("numpak", "Pakistan Number",   "🇵🇰", "http://wasifali.biz.id/public_apis/sim-info-api.php?search={term}",
              "", "", 3),
             ("osint",  "OSINT Search",      "🔎", "", "", "term", 4),
-            ("aadhr",  "Aadhaar Info",      "🆔", "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}",
-             "draxion-v", "id", 6),
+            ("aadhr",  "Aadhaar Info",      "🆔", "https://sahil-music-d739357cf570.herokuapp.com/api/adhar?num={term}",
+             "", "num", 6),
             ("pincode", "Pincode Search",   "📮", "https://myspeedpost.com/pincode-search?q={term}",
              "", "pincode", 7),
             ("ifsc",    "IFSC Info",        "🏦", "https://ifsc.razorpay.com/{term}",
@@ -321,12 +321,14 @@ def init_db():
         )
         conn.execute("DELETE FROM cache WHERE slug='num'")
         conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('num_v2_jamesxlegend','1')")
-    # migration: aadhr endpoint -> vtrosint.dpdns.org
-    conn.execute(
-        "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='id' "
-        "WHERE slug='aadhr' AND url_template LIKE '%sahilxher%'",
-        ("https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}", "draxion-v"),
-    )
+    # migration: aadhr endpoint -> sahil-music herokuapp
+    if not conn.execute("SELECT 1 FROM settings WHERE k='aadhr_v2_sahil'").fetchone():
+        conn.execute(
+            "UPDATE endpoints SET url_template=?, upstream_key='', term_param='num', enabled=1 WHERE slug='aadhr'",
+            ("https://sahil-music-d739357cf570.herokuapp.com/api/adhar?num={term}",),
+        )
+        conn.execute("DELETE FROM cache WHERE slug='aadhr'")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('aadhr_v2_sahil','1')")
     # migration: leak endpoint -> deeposint primary (with built-in keyless fallback)
     conn.execute(
         "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='query', enabled=1 "
@@ -414,8 +416,8 @@ def init_db():
             "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
             " VALUES(?,?,?,?,?,?,?,?)",
             ("aadhr", "Aadhaar Info", "🆔",
-             "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}",
-             "draxion-v", "id", 6, now_iso()))
+             "https://sahil-music-d739357cf570.herokuapp.com/api/adhar?num={term}",
+             "", "num", 6, now_iso()))
     # migration: pincode endpoint (myspeedpost Livewire page scraper) — purane DB me bhi add ho jaye
     if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='pincode'").fetchone():
         conn.execute(
@@ -2391,7 +2393,7 @@ def normalize_aadhr(upstream, term):
         if not isinstance(item, dict):
             continue
         mobile = str(item.get("phoneNumber") or item.get("mobile") or "").strip() or None
-        alt_raw = str(item.get("otherNumber") or item.get("alt") or "").strip() or None
+        alt_raw = str(item.get("otherNumber") or item.get("alt") or item.get("alternate") or "").strip() or None
         alt = alt_raw if (alt_raw and alt_raw != mobile) else None
         circle_parts = [str(item.get(k) or "").strip() for k in ("district", "state", "circle") if item.get(k)]
         circle = ", ".join(dict.fromkeys(circle_parts)) or None
@@ -2402,7 +2404,7 @@ def normalize_aadhr(upstream, term):
             "address": _clean_osint_address(item.get("address")),
             "alt": alt,
             "circle": circle,
-            "id": str(item.get("aadharNumber") or item.get("id") or term).strip() or None,
+            "id": str(item.get("aadharNumber") or item.get("aadhar") or item.get("id") or term).strip() or None,
             "email": (str(item.get("email") or "").strip() or None) if item.get("email") else None,
         }
         sig = (rec["mobile"], rec["name"], rec["fname"], rec["address"], rec["alt"], rec["id"])
@@ -2418,15 +2420,15 @@ def aadhr_lookup(ep, term):
     if not re.fullmatch(r"\d{12}", digits):
         return None, 0.0, "invalid aadhaar id"
 
-    tpl = (ep["url_template"] or "").strip() or "https://vtrosint.dpdns.org/aadhar?id={term}&key={upstream_key}"
-    up_key = (ep["upstream_key"] or "").strip() or "draxion-v"
+    tpl = (ep["url_template"] or "").strip() or "https://sahil-music-d739357cf570.herokuapp.com/api/adhar?num={term}"
+    up_key = (ep["upstream_key"] or "").strip()
     url = (tpl
            .replace("{upstream_key}", urllib.parse.quote(up_key))
-           .replace("{param}", ep["term_param"] or "id")
+           .replace("{param}", ep["term_param"] or "num")
            .replace("{term}", urllib.parse.quote(digits)))
     t0 = time.time()
     try:
-        resp = _get_num_session().get(url, timeout=18)
+        resp = _get_num_session().get(url, timeout=(6, 20))
         dt = round((time.time() - t0) * 1000, 1)
         try:
             raw_json = resp.json()
