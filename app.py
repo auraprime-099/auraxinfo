@@ -278,7 +278,7 @@ def init_db():
     if conn.execute("SELECT COUNT(*) c FROM endpoints").fetchone()["c"] == 0:
         rows = [
             ("num",    "Number Info",       "📱", "https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}",
-             "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P", "q", 1),
+             "aaurra", "q", 1),
             ("tg",     "TG to Number",      "📞", "https://jgvicvhgfwcfndgookul.supabase.co/functions/v1/bot-api?key={upstream_key}&tool=telegramtonumber&term={term}",
              "CODERPETRO", "term", 2),
             ("numpak", "Pakistan Number",   "🇵🇰", "http://wasifali.biz.id/public_apis/sim-info-api.php?search={term}",
@@ -312,15 +312,15 @@ def init_db():
              "https://openrouter.ai/api/v1/images",
              base64.b64decode("c2stb3ItdjEtMzA5ZGViNzdmZjI1YjcwOTkxYTEyNjJkNDViZjg2YjRjMzQ0YThmMDI4YTdjYWJiYTM4YzE2MzZkNzQ1OWRmMw==").decode(),
              "prompt", 14, now_iso()))
-    # migration: num endpoint -> jamesxlegend.dpdns.org
-    if not conn.execute("SELECT 1 FROM settings WHERE k='num_v2_jamesxlegend'").fetchone():
+    # migration: num endpoint -> jamesxlegend.dpdns.org with key aaurra
+    if not conn.execute("SELECT 1 FROM settings WHERE k='num_v3_aaurra_key'").fetchone():
         conn.execute(
             "UPDATE endpoints SET url_template=?, upstream_key=?, term_param='q', enabled=1 WHERE slug='num'",
             ("https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}",
-             "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P"),
+             "aaurra"),
         )
         conn.execute("DELETE FROM cache WHERE slug='num'")
-        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('num_v2_jamesxlegend','1')")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('num_v3_aaurra_key','1')")
     # migration: aadhr endpoint -> sahil-music herokuapp
     if not conn.execute("SELECT 1 FROM settings WHERE k='aadhr_v2_sahil'").fetchone():
         conn.execute(
@@ -2325,7 +2325,7 @@ def num_lookup(ep, term):
     tpl = (ep["url_template"] or "").strip() or "https://jamesxlegend.dpdns.org/v1/num?q={term}&api_key={upstream_key}"
     ukey = (ep["upstream_key"] or "").strip()
     if "jamesxlegend.dpdns.org" in tpl and not ukey:
-        ukey = "jx_pro_CcdJnHEl8QyIM5eMTpg3ra0_CfdhFp6P"
+        ukey = "aaurra"
     url = (tpl
            .replace("{upstream_key}", urllib.parse.quote(ukey))
            .replace("{param}", ep["term_param"] or "q")
