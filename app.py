@@ -361,6 +361,14 @@ def init_db():
              "", "uid", 19, now_iso()))
     else:
         conn.execute("UPDATE endpoints SET enabled=1 WHERE slug='jwt' AND url_template LIKE '%infoextracted%'")
+    # migration: visit endpoint (Free Fire Visit API)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='visit'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("visit", "FF Visit API", "👀",
+             "https://auravisit.dpdns.org/v1/visit?region={region}&uid={term}&count={count}",
+             "", "uid", 20, now_iso()))
     # force-fix: ff URL aur enabled ensure
     conn.execute(
         "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
@@ -3539,6 +3547,47 @@ def jwt_lookup(ep, uid, password, region="IND"):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"jwt upstream error: {e}"
 
+def visit_lookup(ep, term, region="IND", count=""):
+    """Free Fire Visit API (auravisit.dpdns.org) — never cached."""
+    uid = re.sub(r"\D", "", str(term or "").strip())
+    if len(uid) < 5 or len(uid) > 15:
+        return None, 0.0, "invalid free fire uid"
+    reg = re.sub(r"[^A-Z]", "", str(region or "IND").strip().upper()) or "IND"
+    cnt_digits = re.sub(r"\D", "", str(count or "").strip())
+    cnt_val = str(min(5000, max(1, int(cnt_digits)))) if cnt_digits else ""
+    ep_d = dict(ep) if ep is not None else {}
+    tpl = (ep_d.get("url_template") or "").strip() or "https://auravisit.dpdns.org/v1/visit?region={region}&uid={term}&count={count}"
+    if "{region}" in tpl or "{count}" in tpl:
+        url = (tpl
+               .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+               .replace("{region}", urllib.parse.quote(reg))
+               .replace("{param}", ep_d.get("term_param") or "uid")
+               .replace("{term}", urllib.parse.quote(uid))
+               .replace("{count}", urllib.parse.quote(cnt_val)))
+        if not cnt_val:
+            url = re.sub(r"[?&]count=$", "", url).replace("&count=&", "&")
+    else:
+        url = (tpl
+               .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+               .replace("{param}", ep_d.get("term_param") or "uid")
+               .replace("{term}", urllib.parse.quote(uid)))
+    t0 = time.time()
+    try:
+        resp = _get_num_session().get(url, headers={"Accept": "application/json"}, timeout=(6, 35))
+        dt = round((time.time() - t0) * 1000, 1)
+        try:
+            j = resp.json()
+        except Exception:
+            return None, dt, f"upstream HTTP {resp.status_code}"
+        if resp.status_code >= 400 or (isinstance(j, dict) and j.get("error")):
+            msg = (j.get("error") or j.get("message") or f"upstream HTTP {resp.status_code}") if isinstance(j, dict) else f"upstream HTTP {resp.status_code}"
+            return None, dt, msg
+        if not isinstance(j, dict):
+            return None, dt, "invalid upstream response"
+        return j, dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"visit upstream error: {e}"
+
 # ------------------------------------------------------------------ API API
 # type param -> internal slug aliases
 TYPE_MAP = {
@@ -3562,8 +3611,9 @@ TYPE_MAP = {
     "ff": "ff", "ff_info": "ff", "freefire": "ff", "ffid": "ff", "ffid_info": "ff", "ff_account": "ff",
     "vehicle": "vehicle", "veh": "vehicle", "rc": "vehicle", "vahan": "vehicle", "rc_info": "vehicle", "vehicle_info": "vehicle",
     "jwt": "jwt", "guest_jwt": "jwt", "ff_jwt": "jwt", "token": "jwt", "uid2jwt": "jwt",
+    "visit": "visit", "ff_visit": "visit", "ffvisit": "visit", "visits": "visit",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt, visit"
 
 @app.route("/api")
 def api_typed():
@@ -3672,7 +3722,7 @@ def serve_api(slug):
             term = _iu
 
     # ---- upstream (L1 memo -> L2 db cache -> live fetch)
-    ttl = 0 if slug == "jwt" else cache_ttl_minutes()
+    ttl = 0 if slug in ("jwt", "visit") else cache_ttl_minutes()
     ck = slug + "|" + term
     cached_payload = memcache_get(ck) if ttl > 0 else None
     if cached_payload is not None:
@@ -3688,6 +3738,10 @@ def serve_api(slug):
         if slug == "tg" and isinstance(payload, dict):
             payload = dict(payload)
             payload["cached"] = True
+    elif slug == "visit":
+        _vreg = (request.args.get("region") or "IND").strip().upper()
+        _vcnt = (request.args.get("count") or "").strip()
+        payload, dt, err = visit_lookup(ep, term, _vreg, _vcnt)
     elif slug == "jwt":
         _juid, _jpwd = _parse_jwt_creds(term)
         term = _juid or "invalid"  # never log raw guest password
@@ -3834,6 +3888,10 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 404, "Free Fire account not found",
                                   "no Free Fire account exists for this UID: " + term)
             return json_out(env, code)
+        if slug == "visit" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid Free Fire UID",
+                                  "use ?region=IND&uid=UID&count=100")
+            return json_out(env, code)
         if slug == "jwt" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid guest credentials",
                                   "use ?uid=UID&password=HEX_PASSWORD (or ?term=UID:HEX_PASSWORD)")
@@ -3901,7 +3959,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt", "visit") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
