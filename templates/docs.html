@@ -183,7 +183,7 @@ article.glass{background-color:#051329a6}
 <div class="field row"><code>count</code> Visit count (1-5000) <span class="param">Optional</span></div>
 {% endif %}
 <details><summary class="row between">Example request<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-<div class="row well between"><code>{% if e.slug == 'visit' %}{{ base_url|replace('http://', 'https://') }}/api?key=YOUR_KEY&amp;type=visit&amp;region=IND&amp;uid=10323158965&amp;count=EXAMPLE{% else %}{{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE{% endif %}</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
+<div class="row well between"><code>{% if e.slug == 'visit' %}{{ base_url|replace('http://', 'https://') }}/api?key=YOUR_KEY&amp;type=visit&amp;region=IND&amp;uid=EXAMPLE&amp;count=EXAMPLE{% else %}{{ base_url }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE{% endif %}</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
 </details>
 <details><summary class="row between">Sample response<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="row well between resp-well"><pre class="resp-pre"><code class="sample-json" data-slug="{{ e.slug }}"></code></pre><button data-copy class="icon" aria-label="Copy sample response"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
