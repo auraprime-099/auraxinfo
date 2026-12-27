@@ -3584,7 +3584,23 @@ def visit_lookup(ep, term, region="IND", count=""):
             return None, dt, msg
         if not isinstance(j, dict):
             return None, dt, "invalid upstream response"
-        return j, dt, None
+        sent = int(j.get("success") or 0) if str(j.get("success", "")).isdigit() else (j.get("success") if isinstance(j.get("success"), int) else 0)
+        failed = int(j.get("fail") or 0) if str(j.get("fail", "")).isdigit() else (j.get("fail") if isinstance(j.get("fail"), int) else 0)
+        requested = int(cnt_val) if cnt_val else (sent + failed)
+        clean = {
+            "uid": str(j.get("uid") or uid),
+            "region": str(j.get("region") or reg),
+            "nickname": j.get("nickname") or None,
+            "level": j.get("level"),
+            "likes": j.get("likes"),
+            "visits": {
+                "requested": requested,
+                "sent": sent,
+                "failed": failed,
+            },
+            "version": j.get("version") or None,
+        }
+        return clean, dt, None
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"visit upstream error: {e}"
 
