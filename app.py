@@ -3534,6 +3534,7 @@ def jwt_lookup(ep, uid, password, region="IND"):
             if resp.status_code in (400, 401):
                 return None, dt, f"invalid credentials: {msg}"
             return None, dt, msg
+        j.pop("server_url", None)
         return j, dt, None
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"jwt upstream error: {e}"
