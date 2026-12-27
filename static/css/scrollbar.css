@@ -1,0 +1,31 @@
+/* Load after the page stylesheet. Native touch scrolling stays enabled. */
+@media (forced-colors: none) {
+  html, body, body .layout .side-nav {
+    scrollbar-width: thin;
+    scrollbar-color: #629bd3 #091932;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    html, body, body .layout .side-nav {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar, body .layout .side-nav::-webkit-scrollbar {
+      display: block;
+      width: 11px;
+      height: 11px;
+    }
+    ::-webkit-scrollbar-track { background: #091932; }
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 20px;
+      background: linear-gradient(#77b6ec,#497fbc) padding-box !important;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: #91cbff padding-box !important; }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html { scroll-behavior: smooth; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior: auto; }
+}

@@ -6,9 +6,10 @@
 <title>{% block title %}Admin{% endblock %} · {{ developer }} · OSINT HUB</title>
 {% set _docs_ui = true %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-{% if _docs_ui %}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs_ui.css') }}?v=20261223c">{% endif %}
+{% if _docs_ui %}<link rel="stylesheet" href="{{ url_for('static', filename='css/docs_ui.css') }}?v=20261223-glass3">{% endif %}
 <style>body{opacity:0}body.ready{opacity:1;transition:opacity .3s}</style>
 <script>document.body||document.write('');window.addEventListener('DOMContentLoaded',()=>document.body.classList.add('ready'));</script>
+<link rel="stylesheet" href="/static/css/scrollbar.css?v=1">
 </head>
 <body class="{{ 'docs-ui' if _docs_ui else '' }}">
 {% if _docs_ui %}<div class="back" aria-hidden="true"><div id="rain"></div></div>{% endif %}

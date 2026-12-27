@@ -5,25 +5,34 @@
 
 <div class="row" style="margin-bottom:16px">
   <div>
-    <h2 style="font-size:24px">🔌 Endpoint control</h2>
-    <div class="sub">Global switches — affect every key</div>
+    <h2 style="font-size:24px">Endpoint <span>control</span></h2>
+    <div class="sub">Global switches apply to every API key.</div>
   </div>
   <div style="margin-left:auto;display:flex;gap:10px">
-    <form onsubmit="epBulk(event,'enable_all')"><button class="btn btn-green btn-sm">✅ Enable all</button></form>
-    <form onsubmit="epBulk(event,'disable_all')"><button class="btn btn-danger btn-sm">⛔ Disable all</button></form>
-    <button class="btn btn-prime" onclick="openModalId('m-epnew')">＋ Add endpoint</button>
+    <form onsubmit="epBulk(event,'enable_all')"><button class="btn btn-green btn-sm"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Enable all</button></form>
+    <form onsubmit="epBulk(event,'disable_all')"><button class="btn btn-danger btn-sm"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></svg>Disable all</button></form>
+    <button class="btn btn-prime" onclick="openModalId('m-epnew')"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Add endpoint</button>
   </div>
 </div>
 
+<div class="ec-bar">
+  <div class="ec-tabs" role="group" aria-label="Filter endpoints">
+    <button type="button" aria-pressed="true">All <b></b></button>
+    <button type="button" aria-pressed="false">Live <b></b></button>
+    <button type="button" aria-pressed="false">Off <b></b></button>
+  </div>
+  <label class="ec-search"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><input type="search" placeholder="Search endpoints" aria-label="Search endpoints"></label>
+</div>
+<p id="ec-none" hidden role="status">No matching endpoints.</p>
 <div class="ep-grid">
   {% for e in eps %}
   <div class="ep-card">
-    <div class="ep-head">
+    <div class="ep-head"><span class="ec-tile" aria-hidden="true">{{ e.emoji }}</span>
       <div>
-        <h4>{{ e.emoji }} {{ e.name }}</h4>
+        <h4>{{ e.name }}</h4>
         <div class="ep-slug mono">/api/{{ e.slug }}</div>
       </div>
-      <div class="sw {{ 'on' if e.enabled }}" data-url="/admin/endpoints/{{ e.id }}/toggle" title="Global switch"></div>
+      <button type="button" role="switch" aria-label="{{ e.name|e }}" class="sw {{ 'on' if e.enabled }}" data-url="/admin/endpoints/{{ e.id }}/toggle" title="Global switch"></button>
     </div>
     <div>
       {% if e.enabled %}<span class="badge b-green"><i></i>Live</span>
@@ -34,8 +43,8 @@
     <div class="ep-actions">
       <button class="btn btn-sm" data-ep-test="/admin/endpoints/{{ e.id }}/test" data-term="1" style="min-width:56px;justify-content:center">Test</button>
       <button class="btn btn-sm" data-ep-edit data-url="/admin/endpoints/{{ e.id }}/update"
-        data-name="{{ e.name }}" data-emoji="{{ e.emoji }}" data-tpl="{{ e.url_template }}" data-ekey="{{ e.upstream_key }}">✏️ Edit</button>
-      <button class="btn btn-sm btn-danger" onclick="epDelete({{ e.id }})">🗑</button>
+        data-name="{{ e.name }}" data-emoji="{{ e.emoji }}" data-tpl="{{ e.url_template }}" data-ekey="{{ e.upstream_key }}"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 15 12-12 4 4-12 12-6 2zm9-9 4 4"/></svg>Edit</button>
+      <button class="btn btn-sm btn-danger" onclick="epDelete({{ e.id }})" aria-label="Delete endpoint"><svg class="ec-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-7 4v7m4-7v7"/></svg></button>
     </div>
   </div>
   {% endfor %}
@@ -93,6 +102,34 @@
 <style>.content .filters{margin-bottom:0}</style>
 {% endblock %}
 {% block scripts %}
+<script>
+(()=>{
+ const cards=[...document.querySelectorAll('.ep-grid .ep-card')], tabs=[...document.querySelectorAll('.ec-tabs button')], search=document.querySelector('.ec-search input');
+ let mode=0;
+ function refresh(){
+   let live=0,shown=0;
+   const query=search.value.trim().toLowerCase();
+   for(const card of cards){
+     const sw=card.querySelector('.sw'),on=sw.classList.contains('on'),badge=card.querySelector('.badge');
+     live+=Number(on);
+     sw.setAttribute('aria-checked',String(on));
+     badge.classList.toggle('b-green',on);
+     badge.classList.toggle('b-red',!on);
+     badge.lastChild.textContent=on?'Live':'Off';
+     const matches=card.querySelector('.ep-head').textContent.toLowerCase().includes(query);
+     card.hidden=!(matches&&(mode===0||on===(mode===1)));
+     if(!card.hidden)shown++;
+   }
+   tabs.forEach((tab,i)=>{tab.setAttribute('aria-pressed',String(i===mode));tab.querySelector('b').textContent=[cards.length,live,cards.length-live][i]});
+   document.querySelector('#ec-none').hidden=!!shown;
+ }
+ tabs.forEach((tab,i)=>tab.onclick=()=>{mode=i;refresh()});
+ search.oninput=refresh;
+ const observer=new MutationObserver(refresh);
+ cards.forEach(card=>observer.observe(card.querySelector('.sw'),{attributes:true,attributeFilter:['class']}));
+ refresh();
+})();
+</script>
 <script>
 async function epBulk(ev, action){
   ev.preventDefault();

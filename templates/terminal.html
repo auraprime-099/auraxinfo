@@ -1,8 +1,8 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AuraXInfo — Intelligence System</title>
 <link rel="preload" href="{{ url_for('static', filename='fonts/JetBrainsMono.woff2') }}" as="font" type="font/woff2" crossorigin>
 <style>
@@ -13,253 +13,290 @@
     font-display: swap;
     src: url("{{ url_for('static', filename='fonts/JetBrainsMono.woff2') }}") format('woff2');
   }
-  :root{
-    --bg:#0a0e13;
-    --panel:#10161d;
-    --panel-2:#0d1319;
-    --border:#1e2731;
-    --text:#c9d3dc;
-    --dim:#5f6b78;
-    --green:#7ee787;
-    --green-dim:rgba(126,231,135,.15);
-    --cyan:#63e6d4;
-    --cyan-dim:rgba(99,230,212,.14);
-    --amber:#ffb454;
-    --rose:#ff6b6b;
-  }
-  *{box-sizing:border-box;}
-  html,body{margin:0;padding:0;}
+  *{box-sizing:border-box}
+  :root{color-scheme:dark;--muted:#bdcde6;--dim:#95b0d6;--line:#86cfff29;--ice:#83dfff;--cyan:#63cdff;--blue:#388dff}
+  html,body{margin:0;padding:0}
   body{
-    background:var(--bg);
-    background-image:
-      radial-gradient(circle at 20% 10%, rgba(126,231,135,0.05), transparent 45%),
-      radial-gradient(circle at 80% 90%, rgba(99,230,212,0.04), transparent 45%);
-    color:var(--text);
-    font-family:'JetBrains Mono', Consolas, monospace;
     min-height:100vh;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    padding:32px 16px;
-    position:relative;
+    background:#01071a;
+    color:#f4f8ff;
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     overflow-x:hidden;
   }
-  body::before{
-    content:"";
-    position:fixed;
-    inset:0;
-    pointer-events:none;
-    background:repeating-linear-gradient(
-      to bottom,
-      rgba(255,255,255,0.012) 0px,
-      rgba(255,255,255,0.012) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-    z-index:5;
-  }
+  .wrap{width:min(1080px,92%);margin:auto;padding-bottom:36px}
+
+  .back{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse 46% 72% at 0 8%,#00439999,transparent),radial-gradient(ellipse 45% 72% at 100% 30%,#00338dcc,transparent),radial-gradient(ellipse 65% 52% at 50% -12%,#0b326b,transparent),#01071a}
+  .back:before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 4%,#158fff18 10%,transparent 18%,#0066ff15 24%,transparent 34%,transparent 70%,#0066ff22 78%,transparent 84%,#28baff16 92%,transparent);-webkit-mask-image:linear-gradient(black,transparent 85%);mask-image:linear-gradient(black,transparent 85%)}
+  #rain{position:absolute;inset:0;overflow:hidden;opacity:.92;-webkit-mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black);mask-image:linear-gradient(90deg,black,#0009 18%,#0002 35%,#0001 50%,#0002 65%,#0009 82%,black)}
+  .signal{position:absolute;top:0;left:var(--x);height:calc(100% + 540px);width:25%;background:var(--strip) repeat-y top left/100% 540px;animation:flow var(--speed) linear var(--delay) infinite}
+  @keyframes flow{from{transform:translate3d(0,-540px,0)}to{transform:translate3d(0,0,0)}}
+  body.paused .signal{animation-play-state:paused}
+
+  .glass,.pill{position:relative;background:linear-gradient(125deg,#ffffff16,transparent 35%,#ffffff05 70%,#ffffff0e),#051329b0;backdrop-filter:blur(28px) saturate(145%);-webkit-backdrop-filter:blur(28px) saturate(145%);border:1px solid #86cfff2e;box-shadow:inset 0 1px 2px #afdfff2b,inset 0 -1px 1px #ffffff12,0 15px 36px #0004}
+  .glass:before{content:"";position:absolute;pointer-events:none;inset:-1px;padding:1px;border-radius:inherit;background:linear-gradient(130deg,#ffffff85,transparent 22%,transparent 74%,#86cfff66);-webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+
+  .row,header,.pill,.brand,.logo{display:flex;align-items:center;gap:10px}
+  header{position:sticky;top:12px;z-index:5;justify-content:space-between;margin-top:18px;padding:10px 14px 10px 17px;border-radius:36px;background-color:#03102ad9!important}
+  a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border:0;background:none;padding:0;transition:transform .24s cubic-bezier(.22,.8,.24,1),filter .2s,background-color .2s,border-color .2s}
+  button:hover,a:hover{filter:brightness(1.16)}
+  button:active,a:active{transform:scale(.96)}
+  svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  .logo{width:40px;height:40px;justify-content:center;border-radius:14px;background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;font-size:19px;box-shadow:inset 0 1px 2px #fff8,0 4px 20px #028aff44;flex:none}
+  .brand{font-weight:700;font-size:16px;letter-spacing:-.4px;line-height:1.2}
+  .brand small{display:block;color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.04em}
+  .pill{border-radius:40px;font-weight:600;font-size:13px;padding:9px 16px;gap:7px;background:#ffffff0f;box-shadow:inset 0 1px 1px #ffffff30;white-space:nowrap}
+  .pill:hover{background:#83dfff22;border-color:#9be4ff66}
+  .primary{background:linear-gradient(145deg,#86eaff,#388dff);color:#021431;border-color:#ffffff4d;box-shadow:inset 0 1px 2px #fff8,0 4px 22px #028aff44}
+  #motion{width:38px;height:38px;justify-content:center;padding:0;flex:none}
+  #motion .play,.paused #motion .pause{display:none}
+  .paused #motion .play{display:block}
+
+  .stage{padding:42px 0 18px;display:flex;justify-content:center}
   .term{
     width:100%;
-    max-width:620px;
-    background:var(--panel);
-    border:1px solid var(--border);
-    border-radius:10px;
-    box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 20px 60px rgba(0,0,0,.55), 0 0 80px rgba(126,231,135,.06);
+    max-width:680px;
+    border-radius:28px;
     overflow:hidden;
+    font-family:'JetBrains Mono',Consolas,monospace;
   }
   .titlebar{
     display:flex;
     align-items:center;
     gap:8px;
-    padding:10px 14px;
-    background:var(--panel-2);
-    border-bottom:1px solid var(--border);
+    padding:14px 20px;
+    background:rgba(2,10,28,.65);
+    border-bottom:1px solid var(--line);
   }
-  .dot{width:11px;height:11px;border-radius:50%;}
-  .dot.r{background:#ff5f56;box-shadow:0 0 8px #ff5f56}
-  .dot.y{background:#ffbd2e;box-shadow:0 0 8px #ffbd2e}
-  .dot.g{background:#27c93f;box-shadow:0 0 8px #27c93f}
-  .titlebar span{
-    margin-left:10px;
-    color:var(--dim);
-    font-size:12.5px;
-    letter-spacing:.02em;
-    font-weight:700;
-  }
-  .body{
-    padding:26px 24px 30px;
-    font-size:14px;
-    line-height:1.75;
-  }
-  .prompt{color:var(--dim);}
-  .prompt .user{color:var(--green);}
-  .prompt .at{color:var(--dim);}
-  .prompt .host{color:var(--cyan);}
-  .prompt .path{color:var(--amber);}
-  .cmd{color:var(--text);}
-  .line{white-space:pre-wrap;word-break:break-word;}
-  .block{margin-bottom:22px;}
-  .k{color:var(--dim);}
-  .v{color:var(--text);font-weight:500;}
-  .v.accent{color:var(--green);}
+  .dot{width:11px;height:11px;border-radius:50%}
+  .dot.r{background:#ff5f56;box-shadow:0 0 8px #ff5f5688}
+  .dot.y{background:#ffbd2e;box-shadow:0 0 8px #ffbd2e88}
+  .dot.g{background:#52dcff;box-shadow:0 0 10px #52dcff99}
+  .titlebar span{margin-left:10px;color:var(--muted);font-size:12.5px;letter-spacing:.03em;font-weight:700}
+
+  .body{padding:26px 26px 28px;font-size:14.5px;line-height:1.75}
+  .prompt .user{color:#86eaff;font-weight:700}
+  .prompt .at{color:var(--dim)}
+  .prompt .host{color:#63cdff;font-weight:600}
+  .prompt .path{color:#ffd580}
+  .cmd{color:#eef6ff}
+  .line{white-space:pre-wrap;word-break:break-word}
+  .block{margin-bottom:22px}
+  .k{color:var(--dim)}
+  .v{color:#f4f8ff;font-weight:500}
+  .v.accent{color:var(--ice)}
   .name-line{
-    font-size:20px;
+    font-size:28px;
     font-weight:800;
-    color:var(--green);
-    letter-spacing:.02em;
-    text-shadow:0 0 18px rgba(126,231,135,.35);
+    letter-spacing:-.02em;
+    margin:4px 0 2px;
+    background:linear-gradient(115deg,#dcf8ff,#63cdff 50%,#4894ff);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
   }
-  .role-tags{
-    display:flex;
-    flex-wrap:wrap;
-    gap:8px;
-    margin-top:10px;
-  }
+  .role-tags{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
   .tag{
-    border:1px solid rgba(126,231,135,.3);
-    background:var(--green-dim);
-    color:var(--green);
-    font-size:12px;
-    padding:5px 11px;
-    border-radius:7px;
-    font-weight:700;
-    letter-spacing:.01em;
-  }
-  .status{
-    display:inline-flex;
-    align-items:center;
-    gap:8px;
-    color:var(--green);
+    border:1px solid #86cfff3b;
+    background:#168eed1f;
+    color:#bfeaff;
     font-size:12.5px;
-    margin-top:4px;
+    padding:6px 13px;
+    border-radius:999px;
+    font-weight:650;
+    box-shadow:inset 0 1px 1px #ffffff24;
   }
-  .status::before{
-    content:"";
-    width:7px;height:7px;
-    border-radius:50%;
-    background:var(--green);
-    box-shadow:0 0 8px var(--green);
-    animation:pulse 1.6s ease-in-out infinite;
-  }
-  @keyframes pulse{
-    0%,100%{opacity:1;}50%{opacity:0.35;}
-  }
-  .links{margin-top:6px;}
+  .status{display:inline-flex;align-items:center;gap:8px;color:#7ee7ff;font-size:13px;margin-top:6px;font-weight:600}
+  .status::before{content:"";width:8px;height:8px;border-radius:50%;background:#52dcff;box-shadow:0 0 10px #52dcff;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .links{margin-top:10px;display:flex;flex-direction:column;gap:8px}
   .link-row{
     display:flex;
     justify-content:space-between;
     align-items:center;
     gap:12px;
-    padding:9px 12px;
-    margin-top:6px;
-    border:1px solid var(--border);
-    border-radius:6px;
+    padding:12px 15px;
+    border:1px solid var(--line);
+    border-radius:16px;
     text-decoration:none;
-    color:var(--text);
-    background:rgba(255,255,255,0.015);
-    transition:border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
-    font-size:13px;
+    color:#eef6ff;
+    background:#02081d80;
+    transition:border-color .18s ease,background .18s ease,transform .18s ease;
+    font-size:13.5px;
   }
-  .link-row:hover{
-    border-color:var(--cyan);
-    background:rgba(99,230,212,0.05);
-    transform:translateX(2px);
+  .link-row:hover{border-color:#83dfff6e;background:#168eed1a;transform:translateX(2px)}
+  .link-row .lk{color:var(--dim);min-width:96px}
+  .link-row .lv{color:var(--ice);flex:1;overflow-wrap:anywhere}
+  .link-row .arrow{color:var(--dim)}
+  .link-row:hover .arrow{color:#86eaff}
+
+  .divider{border:none;border-top:1px solid var(--line);margin:20px 0}
+  .term-foot{margin-top:24px;color:var(--muted);font-size:13px}
+  .cursor{display:inline-block;width:8px;height:15px;background:var(--ice);margin-left:5px;vertical-align:middle;animation:blink 1s step-start infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  footer{text-align:center;color:var(--muted);padding:26px 0 8px;font:12.5px/1.4 Consolas,monospace;opacity:.85}
+
+  @media(max-width:640px){
+    header{padding:8px 10px;margin-top:10px;top:6px}
+    .brand small,.optional{display:none}
+    .brand{font-size:14px;gap:7px}
+    .logo{width:34px;height:34px;border-radius:11px;font-size:16px}
+    .pill{font-size:12px;padding:8px 11px}
+    #motion{width:34px;height:34px}
+    .stage{padding:26px 0 12px}
+    .body{padding:20px 16px 24px;font-size:13.5px}
+    .name-line{font-size:23px}
+    .link-row .lk{min-width:auto}
   }
-  .link-row .lk{color:var(--dim);}
-  .link-row .lv{color:var(--cyan);}
-  .link-row .arrow{color:var(--dim);}
-  .link-row:hover .arrow{color:var(--green);}
-  .footer{
-    margin-top:26px;
-    color:var(--dim);
-    font-size:12.5px;
-  }
-  .cursor{
-    display:inline-block;
-    width:8px;height:15px;
-    background:var(--cyan);
-    margin-left:4px;
-    vertical-align:middle;
-    animation:blink 1s step-start infinite;
-  }
-  @keyframes blink{50%{opacity:0;}}
-  .divider{
-    border:none;
-    border-top:1px dashed var(--border);
-    margin:20px 0;
-  }
-  @media (max-width:480px){
-    .body{padding:20px 16px 26px; font-size:13px;}
-    .name-line{font-size:17px;}
-  }
-  @media (prefers-reduced-motion: reduce){
-    .status::before, .cursor{animation:none;}
-  }
+  @media(max-width:760px){ #rain{-webkit-mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b);mask-image:linear-gradient(90deg,#000b,#0002 28%,#0001 50%,#0002 72%,#000b)}}
+  @media(prefers-reduced-motion:reduce){.status::before,.cursor{animation:none}.signal{animation-duration:45s}}
 </style>
+<link rel="stylesheet" href="/static/css/scrollbar.css?v=1">
 </head>
 <body>
-  <div class="term">
-    <div class="titlebar">
-      <div class="dot r"></div>
-      <div class="dot y"></div>
-      <div class="dot g"></div>
-      <span>about.sh — AuraXInfo</span>
-    </div>
-    <div class="body">
+<div class="back" aria-hidden="true"><div id="rain"></div></div>
+<div class="wrap">
+  <header class="glass">
+    <a class="brand" href="/">
+      <div class="logo">⚡</div>
+      <div>OSINT HUB<small>INTELLIGENCE SYSTEM</small></div>
+    </a>
+    <nav class="row">
+      <button type="button" class="pill" id="motion" aria-label="Pause background" title="Pause background">
+        <svg class="i" viewBox="0 0 24 24"><path class="pause" stroke-width="3" d="M8 6v12M16 6v12"/><path class="play" fill="currentColor" d="M7 5v14l11-7Z"/></svg>
+      </button>
+      <a class="pill" href="/info"><span class="optional">ℹ️ </span>Info</a>
+      <a class="pill" href="/docs"><span class="optional">📘 </span>Docs</a>
+      <a class="pill primary" href="/admin/login?from=docs"><span class="optional">🛡️ </span>Admin</a>
+    </nav>
+  </header>
 
-      <div class="block">
-        <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">system</span><span class="path">:~$</span> <span class="cmd">whoami</span></div>
-        <div class="name-line">AURA</div>
-        <div class="line"><span class="k">username</span>&nbsp;&nbsp;<span class="v accent">@Yourr_aura</span></div>
-        <div class="line"><span class="k">from</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="v">India</span></div>
-        <div class="status">✔ access granted</div>
+  <main class="stage">
+    <div class="term glass">
+      <div class="titlebar">
+        <div class="dot r"></div>
+        <div class="dot y"></div>
+        <div class="dot g"></div>
+        <span>about.sh — AuraXInfo</span>
       </div>
+      <div class="body">
 
-      <hr class="divider">
-
-      <div class="block">
-        <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">cat role.txt</span></div>
-        <div class="role-tags">
-          <div class="tag">Coding</div>
-          <div class="tag">Python Using</div>
-          <div class="tag">Bots Developers</div>
-          <div class="tag">APIs Makes</div>
-          <div class="tag">Cyber Security Member</div>
+        <div class="block">
+          <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">system</span><span class="path">:~$</span> <span class="cmd">whoami</span></div>
+          <div class="name-line">AURA</div>
+          <div class="line"><span class="k">username</span>&nbsp;&nbsp;<span class="v accent">@Yourr_aura</span></div>
+          <div class="line"><span class="k">from</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="v">India</span></div>
+          <div class="status">✔ access granted</div>
         </div>
-      </div>
 
-      <hr class="divider">
+        <hr class="divider">
 
-      <div class="block">
-        <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">ls links/</span></div>
-        <div class="links">
-          <a class="link-row" href="https://t.me/+x79ArUkfT_RlNmY1" target="_blank" rel="noopener">
-            <span class="lk">update</span><span class="lv">t.me/+x79ArUkfT_RlNmY1</span><span class="arrow">→</span>
-          </a>
-          <a class="link-row" href="https://t.me/osintsgrp" target="_blank" rel="noopener">
-            <span class="lk">group</span><span class="lv">t.me/osintsgrp</span><span class="arrow">→</span>
-          </a>
-          <a class="link-row" href="https://t.me/+pLKK2dxxKBM4YjY1" target="_blank" rel="noopener">
-            <span class="lk">osint_group</span><span class="lv">t.me/+pLKK2dxxKBM4YjY1</span><span class="arrow">→</span>
-          </a>
-          <a class="link-row" href="https://t.me/Aurasinf/10" target="_blank" rel="noopener">
-            <span class="lk">all_bots</span><span class="lv">t.me/Aurasinf/10</span><span class="arrow">→</span>
-          </a>
+        <div class="block">
+          <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">cat role.txt</span></div>
+          <div class="role-tags">
+            <div class="tag">Coding</div>
+            <div class="tag">Python Using</div>
+            <div class="tag">Bots Developers</div>
+            <div class="tag">APIs Makes</div>
+            <div class="tag">Cyber Security Member</div>
+          </div>
         </div>
+
+        <hr class="divider">
+
+        <div class="block">
+          <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">ls links/</span></div>
+          <div class="links">
+            <a class="link-row" href="https://t.me/+x79ArUkfT_RlNmY1" target="_blank" rel="noopener">
+              <span class="lk">update</span><span class="lv">t.me/+x79ArUkfT_RlNmY1</span><span class="arrow">→</span>
+            </a>
+            <a class="link-row" href="https://t.me/osintsgrp" target="_blank" rel="noopener">
+              <span class="lk">group</span><span class="lv">t.me/osintsgrp</span><span class="arrow">→</span>
+            </a>
+            <a class="link-row" href="https://t.me/+pLKK2dxxKBM4YjY1" target="_blank" rel="noopener">
+              <span class="lk">osint_group</span><span class="lv">t.me/+pLKK2dxxKBM4YjY1</span><span class="arrow">→</span>
+            </a>
+            <a class="link-row" href="https://t.me/Aurasinf/10" target="_blank" rel="noopener">
+              <span class="lk">all_bots</span><span class="lv">t.me/Aurasinf/10</span><span class="arrow">→</span>
+            </a>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="block">
+          <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">cat contact.txt</span></div>
+          <div class="line"><span class="k">official</span>&nbsp;&nbsp;<span class="v accent">@Yourr_aura</span></div>
+        </div>
+
+        <div class="term-foot">
+          thanks for stopping by <span class="cursor"></span>
+        </div>
+
       </div>
-
-      <hr class="divider">
-
-      <div class="block">
-        <div class="line prompt"><span class="user">aura</span><span class="at">@</span><span class="host">hub</span><span class="path">:~$</span> <span class="cmd">cat contact.txt</span></div>
-        <div class="line"><span class="k">official</span>&nbsp;&nbsp;<span class="v accent">@Yourr_aura</span></div>
-      </div>
-
-      <div class="footer">
-        thanks for stopping by <span class="cursor"></span>
-      </div>
-
     </div>
-  </div>
+  </main>
+
+  <footer>OSINT HUB · {{ developer }}</footer>
+</div>
+
+<script>
+const rain=document.querySelector('#rain');
+function drawRain(){
+  const count=Math.max(2,Math.ceil(rain.clientWidth/220)),width=rain.clientWidth/count;
+  const fragment=document.createDocumentFragment();
+  const glyphs='01アイカサシヌマケナタハリツウエオチキミセラ3092ABCDEF<>/{}';
+  let seed=729;
+  function random(){seed=seed*16807%2147483647;return seed/2147483647}
+  for(let j=0;j<count;j++){
+    const strip=document.createElement('div');
+    strip.className='signal';
+    const canvas=document.createElement('canvas');
+    canvas.width=2*width;canvas.height=1080;
+    const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.textAlign='center';
+    for(let x=10;x<width;x+=22){
+      const head=Math.floor(random()*30),length=8+Math.floor(random()*15),brightness=.42+random()*.56;
+      if(random()<.28){
+        const y=head*18;
+        for(const offset of [-540,0,540]){
+          ctx.save();ctx.translate(x,y+offset);
+          const trail=ctx.createLinearGradient(0,-170,0,14);
+          trail.addColorStop(0,'#006aff00');trail.addColorStop(.92,'#0a91ffb0');trail.addColorStop(1,'#a4f9ff');
+          ctx.fillStyle=trail;ctx.shadowBlur=13;ctx.shadowColor='#00afff';
+          ctx.fillRect(-.65,-170,1.3,184);ctx.globalAlpha=.09;ctx.fillRect(-6,-170,12,184);
+          ctx.restore();
+        }
+      }
+      ctx.font=(12+Math.floor(random()*4))+'px Consolas,monospace';
+      for(let n=0;n<30;n++){
+        const y=14+18*((head+30-n)%30);
+        ctx.fillStyle=n===0?'#d0faff':n<3?'#52dcff':'#268bff';
+        ctx.globalAlpha=brightness*(.06+.94*Math.max(0,1-n/length)**1.55);
+        ctx.shadowBlur=n<2?10:0;ctx.shadowColor='#15bfff';
+        ctx.fillText(glyphs[Math.floor(random()*glyphs.length)],x,y);
+      }
+    }
+    strip.style.width=100/count+'%';
+    strip.style.setProperty('--x',100*j/count+'%');
+    strip.style.setProperty('--strip','url('+canvas.toDataURL()+')');
+    strip.style.setProperty('--speed',5+random()*6+'s');
+    strip.style.setProperty('--delay',-random()*17+'s');
+    fragment.append(strip);
+  }
+  rain.replaceChildren(fragment);
+}
+drawRain();
+let lastWidth=rain.clientWidth;
+new ResizeObserver(()=>{if(lastWidth!==rain.clientWidth){lastWidth=rain.clientWidth;drawRain()}}).observe(rain);
+const motion=document.querySelector('#motion');
+function setMotion(paused){
+  document.body.classList.toggle('paused',paused);
+  motion.title=paused?'Play background':'Pause background';
+  motion.setAttribute('aria-label',motion.title);
+}
+motion.onclick=()=>setMotion(!document.body.classList.contains('paused'));
+</script>
 </body>
 </html>

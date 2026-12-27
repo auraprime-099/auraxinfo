@@ -32,8 +32,8 @@
 </div>
 
 <div class="card" style="padding:18px 20px;margin-bottom:18px">
-  <div class="filters" method="GET" style="text-align:right">
-    <label style="font-size:12px;color:var(--muted);font-weight:700">TEST URLs:</label>
+  <div class="url-list" role="group" aria-labelledby="test-url-title">
+    <span class="url-list__title" id="test-url-title">Test URLs</span>
     {% if k.allowed=='all' or 'num' in k.allowed %}
     <a class="chip ep mono" href="/api/num?key={{ k.key }}&term=7549599202" target="_blank">/api/num?term=…</a>{% endif %}
     {% if k.allowed=='all' or 'tg' in k.allowed %}
