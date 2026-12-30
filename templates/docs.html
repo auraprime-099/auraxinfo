@@ -182,12 +182,15 @@ article.glass{background-color:#051329a6}
 {% if e.slug == 'visit' %}
 <div class="field row"><code>region</code> Server region (e.g. IND) <span class="param">Optional</span></div>
 <div class="field row"><code>count</code> Visit count (1-5000) <span class="param">Optional</span></div>
+{% elif e.slug == 'guild' %}
+<div class="field row"><code>clan_id</code> Alias for guild UID <span class="param">Optional</span></div>
+<div class="field row"><code>region</code> IND, BD, BR, US, SAC, NA <span class="param">Optional</span></div>
 {% elif e.slug == 'jwt' %}
 <div class="field row"><code>password</code> Guest hex password <span class="param">Required</span></div>
 <div class="field row"><code>region</code> Server region (e.g. IND) <span class="param">Optional</span></div>
 {% endif %}
 <details><summary class="row between">Example request<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
-<div class="row well between"><code>{% if e.slug == 'visit' %}{{ base_url|replace('http://', 'https://') }}/api?key=YOUR_KEY&amp;type=visit&amp;region=IND&amp;uid=EXAMPLE&amp;count=EXAMPLE{% elif e.slug == 'jwt' %}{{ base_url|replace('http://', 'https://') }}/api/jwt?key=YOUR_KEY&amp;uid=EXAMPLE&amp;password=EXAMPLE{% else %}{{ base_url|replace('http://', 'https://') }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE{% endif %}</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
+<div class="row well between"><code>{% if e.slug == 'visit' %}{{ base_url|replace('http://', 'https://') }}/api?key=YOUR_KEY&amp;type=visit&amp;region=IND&amp;uid=EXAMPLE&amp;count=EXAMPLE{% elif e.slug == 'guild' %}{{ base_url|replace('http://', 'https://') }}/api/guild?key=YOUR_KEY&amp;region=IND&amp;uid=3058169380{% elif e.slug == 'jwt' %}{{ base_url|replace('http://', 'https://') }}/api/jwt?key=YOUR_KEY&amp;uid=EXAMPLE&amp;password=EXAMPLE{% else %}{{ base_url|replace('http://', 'https://') }}/api/{{ e.slug }}?key=YOUR_API_KEY&amp;{{ e.term_param or 'term' }}=EXAMPLE{% endif %}</code><button data-copy class="icon" aria-label="Copy example request"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
 </details>
 <details><summary class="row between">Sample response<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div class="row well between resp-well"><pre class="resp-pre"><code class="sample-json" data-slug="{{ e.slug }}"></code></pre><button data-copy class="icon" aria-label="Copy sample response"><svg class="i" viewBox="0 0 24 24"><use href="#copy"/></svg></button></div>
@@ -479,6 +482,43 @@ const SAMPLES = {
     },
     version: "OB56",
     response_time_ms: 1240,
+    usage_tracked: true
+  },
+  guild: {
+    guildInfo: {
+      clanId: "3058169380",
+      clanName: "Aura Team",
+      clanLevel: 1,
+      region: "IND",
+      memberNum: 20,
+      capacity: 20,
+      slotsAvailable: 0,
+      isFull: true,
+      approvalType: "Approval",
+      honorPoints: 202653,
+      weeklyActivity: 368,
+      totalActivity: 368,
+      captainUid: "10323158965",
+      slogan: "Welcome!"
+    },
+    leaderInfo: {
+      uid: "10323158965",
+      nickname: "AURA!!",
+      level: 57,
+      likes: 3205
+    },
+    recentActivityLogs: [
+      {
+        uid: "19619551999",
+        nickname: "DEMO_MEMBER",
+        level: 2,
+        points: 92,
+        dateIST: "2026-12-30 07:06:06 PM IST"
+      }
+    ],
+    nextRewardAtIST: "2027-01-04 04:00:00 AM IST",
+    version: "OB56",
+    response_time_ms: 1120,
     usage_tracked: true
   }
 };

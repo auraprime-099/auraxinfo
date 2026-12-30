@@ -369,6 +369,14 @@ def init_db():
             ("visit", "FF Visit API", "👀",
              "https://auravisit.dpdns.org/v1/visit?region={region}&uid={term}&count={count}",
              "", "uid", 20, now_iso()))
+    # migration: guild endpoint (Free Fire Guild Info API)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='guild'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("guild", "FF Guild Info", "🛡️",
+             "https://auravisit.dpdns.org/v1/guild?region={region}&uid={term}",
+             "", "uid", 21, now_iso()))
     # force-fix: ff URL aur enabled ensure
     conn.execute(
         "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
@@ -2874,7 +2882,7 @@ def split_output(env):
     return Response(body, status=200 if not isinstance(env.get("status_code"), int) else env.get("status_code", 200),
                     mimetype="application/json")
 
-TERMS = ("term", "search", "query", "username", "userid", "user_id", "uid", "number", "q", "value", "id", "ip", "aadhar", "aadhaar", "pincode", "pin", "ifsc", "insta", "instagram", "snapchat", "domain", "url", "website", "site", "prompt", "prompt_text", "imei", "vpa", "reg")
+TERMS = ("term", "search", "query", "username", "userid", "user_id", "uid", "clan_id", "clanid", "number", "q", "value", "id", "ip", "aadhar", "aadhaar", "pincode", "pin", "ifsc", "insta", "instagram", "snapchat", "domain", "url", "website", "site", "prompt", "prompt_text", "imei", "vpa", "reg")
 def first_term():
     for t in TERMS:
         v = request.args.get(t, "").strip()
@@ -3604,6 +3612,42 @@ def visit_lookup(ep, term, region="IND", count=""):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"visit upstream error: {e}"
 
+GUILD_REGIONS = {"IND", "BD", "BR", "US", "SAC", "NA"}
+
+def guild_lookup(ep, term, region="IND"):
+    """Free Fire Guild Info API (auravisit.dpdns.org) — live stats, no caching."""
+    clan_id = re.sub(r"\D", "", str(term or "").strip())
+    if len(clan_id) < 5 or len(clan_id) > 15:
+        return None, 0.0, "invalid guild uid / clan_id"
+    reg = re.sub(r"[^A-Z]", "", str(region or "IND").strip().upper()) or "IND"
+    if reg not in GUILD_REGIONS:
+        return None, 0.0, f"invalid region: {reg} (supported: {', '.join(sorted(GUILD_REGIONS))})"
+    ep_d = dict(ep) if ep is not None else {}
+    tpl = (ep_d.get("url_template") or "").strip() or "https://auravisit.dpdns.org/v1/guild?region={region}&uid={term}"
+    url = (tpl
+           .replace("{upstream_key}", urllib.parse.quote(ep_d.get("upstream_key") or ""))
+           .replace("{region}", urllib.parse.quote(reg))
+           .replace("{param}", ep_d.get("term_param") or "uid")
+           .replace("{term}", urllib.parse.quote(clan_id)))
+    t0 = time.time()
+    try:
+        resp = _get_num_session().get(url, headers={"Accept": "application/json"}, timeout=(6, 20))
+        dt = round((time.time() - t0) * 1000, 1)
+        try:
+            j = resp.json()
+        except Exception:
+            return None, dt, f"upstream HTTP {resp.status_code}"
+        if resp.status_code >= 400 or (isinstance(j, dict) and j.get("error")):
+            msg = (j.get("error") or j.get("message") or f"upstream HTTP {resp.status_code}") if isinstance(j, dict) else f"upstream HTTP {resp.status_code}"
+            return None, dt, msg
+        if not isinstance(j, dict):
+            return None, dt, "invalid upstream response"
+        # strip third-party brand & duplicate owner (footer already sets developer)
+        clean = {k: v for k, v in j.items() if k not in ("brand", "owner")}
+        return clean, dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"guild upstream error: {e}"
+
 # ------------------------------------------------------------------ API API
 # type param -> internal slug aliases
 TYPE_MAP = {
@@ -3628,8 +3672,9 @@ TYPE_MAP = {
     "vehicle": "vehicle", "veh": "vehicle", "rc": "vehicle", "vahan": "vehicle", "rc_info": "vehicle", "vehicle_info": "vehicle",
     "jwt": "jwt", "guest_jwt": "jwt", "ff_jwt": "jwt", "token": "jwt", "uid2jwt": "jwt",
     "visit": "visit", "ff_visit": "visit", "ffvisit": "visit", "visits": "visit",
+    "guild": "guild", "ff_guild": "guild", "ffguild": "guild", "clan": "guild", "guild_info": "guild",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt, visit"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt, visit, guild"
 
 @app.route("/api")
 def api_typed():
@@ -3738,7 +3783,7 @@ def serve_api(slug):
             term = _iu
 
     # ---- upstream (L1 memo -> L2 db cache -> live fetch)
-    ttl = 0 if slug in ("jwt", "visit") else cache_ttl_minutes()
+    ttl = 0 if slug in ("jwt", "visit", "guild") else cache_ttl_minutes()
     ck = slug + "|" + term
     cached_payload = memcache_get(ck) if ttl > 0 else None
     if cached_payload is not None:
@@ -3758,6 +3803,9 @@ def serve_api(slug):
         _vreg = (request.args.get("region") or "IND").strip().upper()
         _vcnt = (request.args.get("count") or "").strip()
         payload, dt, err = visit_lookup(ep, term, _vreg, _vcnt)
+    elif slug == "guild":
+        _greg = (request.args.get("region") or "IND").strip().upper()
+        payload, dt, err = guild_lookup(ep, term, _greg)
     elif slug == "jwt":
         _juid, _jpwd = _parse_jwt_creds(term)
         term = _juid or "invalid"  # never log raw guest password
@@ -3908,6 +3956,10 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 400, "Invalid Free Fire UID",
                                   "use ?region=IND&uid=UID&count=100")
             return json_out(env, code)
+        if slug == "guild" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid guild request",
+                                  err or "use ?region=IND&uid=CLAN_ID (or clan_id=CLAN_ID)")
+            return json_out(env, code)
         if slug == "jwt" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid guest credentials",
                                   "use ?uid=UID&password=HEX_PASSWORD (or ?term=UID:HEX_PASSWORD)")
@@ -3975,7 +4027,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt", "visit") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt", "visit", "guild") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
