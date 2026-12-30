@@ -377,6 +377,14 @@ def init_db():
             ("guild", "FF Guild Info", "🛡️",
              "https://auravisit.dpdns.org/v1/guild?region={region}&uid={term}",
              "", "uid", 21, now_iso()))
+    # migration: github endpoint (GitHub User Info API)
+    if not conn.execute("SELECT 1 x FROM endpoints WHERE slug='github'").fetchone():
+        conn.execute(
+            "INSERT INTO endpoints(slug,name,emoji,url_template,upstream_key,term_param,sort_order,created_at)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            ("github", "GitHub Info", "🐙",
+             "https://api.github.com/users/{term}",
+             "", "username", 22, now_iso()))
     # force-fix: ff URL aur enabled ensure
     conn.execute(
         "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
@@ -3648,6 +3656,86 @@ def guild_lookup(ep, term, region="IND"):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"guild upstream error: {e}"
 
+def github_lookup(ep, term):
+    """Official GitHub REST API user info + total stars + top/recent repos."""
+    username = str(term or "").strip().lstrip("@")
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", username):
+        return None, 0.0, "invalid github username"
+    headers = {
+        "User-Agent": "AuraOSINT-Hub/1.0",
+        "Accept": "application/vnd.github+json",
+    }
+    tok = (os.environ.get("GITHUB_TOKEN") or (dict(ep).get("upstream_key") if ep is not None else "") or "").strip()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    sess = _get_num_session()
+    t0 = time.time()
+    try:
+        r_user = sess.get(f"https://api.github.com/users/{urllib.parse.quote(username)}", headers=headers, timeout=(6, 12))
+        if r_user.status_code == 404:
+            return None, round((time.time() - t0) * 1000, 1), f"github user not found: {username}"
+        if r_user.status_code in (403, 429):
+            return None, round((time.time() - t0) * 1000, 1), "github rate limit reached"
+        if r_user.status_code >= 400:
+            return None, round((time.time() - t0) * 1000, 1), f"upstream HTTP {r_user.status_code}"
+        u = r_user.json()
+        repos = []
+        try:
+            r_repos = sess.get(
+                f"https://api.github.com/users/{urllib.parse.quote(username)}/repos?sort=updated&per_page=100",
+                headers=headers, timeout=(6, 12)
+            )
+            if r_repos.status_code == 200 and isinstance(r_repos.json(), list):
+                repos = r_repos.json()
+        except Exception:
+            repos = []
+        total_stars = sum(int(r.get("stargazers_count") or 0) for r in repos if isinstance(r, dict))
+        total_forks = sum(int(r.get("forks_count") or 0) for r in repos if isinstance(r, dict))
+        lang_counts = {}
+        for r in repos:
+            lang = r.get("language") if isinstance(r, dict) else None
+            if lang:
+                lang_counts[lang] = lang_counts.get(lang, 0) + 1
+        top_languages = [k for k, _ in sorted(lang_counts.items(), key=lambda x: -x[1])[:5]]
+        recent_repos = [
+            {
+                "name": r.get("name"),
+                "description": r.get("description"),
+                "language": r.get("language"),
+                "stars": int(r.get("stargazers_count") or 0),
+                "forks": int(r.get("forks_count") or 0),
+                "url": r.get("html_url"),
+            }
+            for r in repos[:5] if isinstance(r, dict)
+        ]
+        dt = round((time.time() - t0) * 1000, 1)
+        clean = {
+            "username": u.get("login"),
+            "id": u.get("id"),
+            "type": u.get("type"),
+            "name": u.get("name"),
+            "bio": u.get("bio"),
+            "avatar_url": u.get("avatar_url"),
+            "profile_url": u.get("html_url"),
+            "company": u.get("company"),
+            "location": u.get("location"),
+            "blog": (u.get("blog") or None),
+            "twitter": u.get("twitter_username"),
+            "followers": u.get("followers"),
+            "following": u.get("following"),
+            "public_repos": u.get("public_repos"),
+            "public_gists": u.get("public_gists"),
+            "total_stars": total_stars,
+            "total_forks": total_forks,
+            "top_languages": top_languages,
+            "created_at": u.get("created_at"),
+            "updated_at": u.get("updated_at"),
+            "recent_repos": recent_repos,
+        }
+        return clean, dt, None
+    except Exception as e:
+        return None, round((time.time() - t0) * 1000, 1), f"github upstream error: {e}"
+
 # ------------------------------------------------------------------ API API
 # type param -> internal slug aliases
 TYPE_MAP = {
@@ -3673,8 +3761,9 @@ TYPE_MAP = {
     "jwt": "jwt", "guest_jwt": "jwt", "ff_jwt": "jwt", "token": "jwt", "uid2jwt": "jwt",
     "visit": "visit", "ff_visit": "visit", "ffvisit": "visit", "visits": "visit",
     "guild": "guild", "ff_guild": "guild", "ffguild": "guild", "clan": "guild", "guild_info": "guild",
+    "github": "github", "gh": "github", "github_info": "github", "gh_info": "github",
 }
-TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt, visit, guild"
+TYPE_LIST = "tg_to_num, mobile, pak_info, osint, ip, aadhr, pincode, ifsc, insta, snap, domain, leak, image, imei, upi, ff, vehicle, jwt, visit, guild, github"
 
 @app.route("/api")
 def api_typed():
@@ -3806,6 +3895,8 @@ def serve_api(slug):
     elif slug == "guild":
         _greg = (request.args.get("region") or "IND").strip().upper()
         payload, dt, err = guild_lookup(ep, term, _greg)
+    elif slug == "github":
+        payload, dt, err = github_lookup(ep, term)
     elif slug == "jwt":
         _juid, _jpwd = _parse_jwt_creds(term)
         term = _juid or "invalid"  # never log raw guest password
@@ -3960,6 +4051,18 @@ def serve_api(slug):
             env, code = api_error(key_row, slug, 400, "Invalid guild request",
                                   err or "use ?region=IND&uid=CLAN_ID (or clan_id=CLAN_ID)")
             return json_out(env, code)
+        if slug == "github" and "invalid" in (err or "").lower():
+            env, code = api_error(key_row, slug, 400, "Invalid GitHub username",
+                                  "use ?username=octocat")
+            return json_out(env, code)
+        if slug == "github" and "not found" in (err or "").lower():
+            env, code = api_error(key_row, slug, 404, "GitHub user not found",
+                                  err or ("no GitHub user found: " + term))
+            return json_out(env, code)
+        if slug == "github" and "rate limit" in (err or "").lower():
+            env, code = api_error(key_row, slug, 429, "GitHub rate limited",
+                                  "GitHub API rate limit reached — retry later or add GITHUB_TOKEN")
+            return json_out(env, code)
         if slug == "jwt" and "invalid" in (err or "").lower():
             env, code = api_error(key_row, slug, 400, "Invalid guest credentials",
                                   "use ?uid=UID&password=HEX_PASSWORD (or ?term=UID:HEX_PASSWORD)")
@@ -4027,7 +4130,7 @@ def serve_api(slug):
             return json_out(env, code)
         if slug == "numpak":
             payload = normalize_pak(payload)
-        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt", "visit", "guild") and isinstance(payload, dict):
+        if slug in ("num", "tg", "osint", "aadhr", "pincode", "insta", "snap", "domain", "leak", "image", "imei", "upi", "ff", "vehicle", "jwt", "visit", "guild", "github") and isinstance(payload, dict):
             # response timing + usage tracking ki jankari (data ke end me, footer se pehle)
             payload["response_time_ms"] = int(round(dt))
             payload["usage_tracked"] = True
