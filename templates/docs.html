@@ -185,6 +185,8 @@ article.glass{background-color:#051329a6}
 {% elif e.slug == 'guild' %}
 <div class="field row"><code>clan_id</code> Alias for guild UID <span class="param">Optional</span></div>
 <div class="field row"><code>region</code> IND, BD, BR, US, SAC, NA <span class="param">Optional</span></div>
+{% elif e.slug == 'github' %}
+<div class="field row"><code>repo</code> Repo lookup (owner/repo) <span class="param">Optional</span></div>
 {% elif e.slug == 'jwt' %}
 <div class="field row"><code>password</code> Guest hex password <span class="param">Required</span></div>
 <div class="field row"><code>region</code> Server region (e.g. IND) <span class="param">Optional</span></div>
@@ -522,25 +524,35 @@ const SAMPLES = {
     usage_tracked: true
   },
   github: {
-    username: "freefall",
-    id: 14019053,
-    type: "User",
-    name: "Quinn Spillane",
-    avatar_url: "https://avatars.githubusercontent.com/u/14019053?v=4",
-    profile_url: "https://github.com/freefall",
-    followers: 2,
-    following: 0,
-    public_repos: 3,
-    total_stars: 0,
-    total_forks: 0,
-    top_languages: ["Python", "Java", "JavaScript"],
-    recent_repos: [
+    kind: "user",
+    username: "torvalds",
+    name: "Linus Torvalds",
+    stats: {
+      stars: 272292,
+      stars_formatted: "272.3k",
+      watching: 8512,
+      watching_formatted: "8.5k",
+      forks: 68216,
+      forks_formatted: "68.2k",
+      open_issues: 145,
+      followers: 336217,
+      public_repos: 13
+    },
+    top_languages: ["C", "C++", "OpenSCAD"],
+    language_breakdown: [
+      { language: "C", repos: 10, percent: 83.3 }
+    ],
+    top_repos: [
       {
-        name: "pycalc",
-        language: "Python",
-        stars: 0,
-        forks: 0,
-        url: "https://github.com/freefall/pycalc"
+        name: "linux",
+        language: "C",
+        stars: 258429,
+        stars_formatted: "258.4k",
+        watching: 8300,
+        watching_formatted: "8.3k",
+        forks: 66978,
+        forks_formatted: "67k",
+        url: "https://github.com/torvalds/linux"
       }
     ],
     response_time_ms: 820,

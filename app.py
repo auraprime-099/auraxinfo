@@ -385,6 +385,9 @@ def init_db():
             ("github", "GitHub Info", "🐙",
              "https://api.github.com/users/{term}",
              "", "username", 22, now_iso()))
+    if not conn.execute("SELECT 1 FROM settings WHERE k='github_v2_stats'").fetchone():
+        conn.execute("DELETE FROM cache WHERE slug='github'")
+        conn.execute("INSERT OR REPLACE INTO settings(k,v) VALUES('github_v2_stats','1')")
     # force-fix: ff URL aur enabled ensure
     conn.execute(
         "UPDATE endpoints SET url_template='https://infoextracted.vercel.app/accinfo?uid={term}',"
@@ -3656,11 +3659,34 @@ def guild_lookup(ep, term, region="IND"):
     except Exception as e:
         return None, round((time.time() - t0) * 1000, 1), f"guild upstream error: {e}"
 
-def github_lookup(ep, term):
-    """Official GitHub REST API user info + total stars + top/recent repos."""
-    username = str(term or "").strip().lstrip("@")
-    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", username):
-        return None, 0.0, "invalid github username"
+def _gh_fmt_count(n):
+    try:
+        n = int(n or 0)
+    except Exception:
+        return "0"
+    if n >= 1_000_000:
+        return f"{n/1_000_000:.1f}m".replace(".0m", "m")
+    if n >= 1_000:
+        return f"{n/1_000:.1f}k".replace(".0k", "k")
+    return str(n)
+
+def github_lookup(ep, term, repo_param=""):
+    """Official GitHub REST API — supports both user (`octocat`) and repo (`owner/repo`)."""
+    raw_repo = str(repo_param or "").strip().strip("/")
+    raw_term = str(term or "").strip().lstrip("@").strip("/")
+    if raw_repo.startswith("https://github.com/"):
+        raw_repo = raw_repo[len("https://github.com/"):].strip("/")
+    if raw_term.startswith("https://github.com/"):
+        raw_term = raw_term[len("https://github.com/"):].strip("/")
+
+    target_repo = ""
+    if raw_repo and "/" in raw_repo:
+        target_repo = "/".join(raw_repo.split("/")[:2])
+    elif raw_repo and raw_term and "/" not in raw_term:
+        target_repo = f"{raw_term}/{raw_repo}"
+    elif "/" in raw_term:
+        target_repo = "/".join(raw_term.split("/")[:2])
+
     headers = {
         "User-Agent": "AuraOSINT-Hub/1.0",
         "Accept": "application/vnd.github+json",
@@ -3670,6 +3696,67 @@ def github_lookup(ep, term):
         headers["Authorization"] = f"Bearer {tok}"
     sess = _get_num_session()
     t0 = time.time()
+
+    # ---- Mode 1: Single repository lookup (exact stars, watching/subscribers_count, forks) ----
+    if target_repo:
+        parts = target_repo.split("/")
+        if len(parts) != 2 or not all(re.fullmatch(r"[A-Za-z0-9._-]+", p) for p in parts):
+            return None, 0.0, "invalid github repo (use owner/repo)"
+        owner, rname = parts
+        try:
+            rr = sess.get(f"https://api.github.com/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(rname)}", headers=headers, timeout=(6, 12))
+            if rr.status_code == 404:
+                return None, round((time.time() - t0) * 1000, 1), f"github repo not found: {owner}/{rname}"
+            if rr.status_code in (403, 429):
+                return None, round((time.time() - t0) * 1000, 1), "github rate limit reached"
+            if rr.status_code >= 400:
+                return None, round((time.time() - t0) * 1000, 1), f"upstream HTTP {rr.status_code}"
+            r = rr.json()
+            stars = int(r.get("stargazers_count") or 0)
+            watching = int(r.get("subscribers_count") or 0)
+            forks = int(r.get("forks_count") or 0)
+            dt = round((time.time() - t0) * 1000, 1)
+            own = r.get("owner") or {}
+            lic = r.get("license") or {}
+            clean = {
+                "kind": "repository",
+                "full_name": r.get("full_name"),
+                "name": r.get("name"),
+                "owner": own.get("login"),
+                "owner_avatar": own.get("avatar_url"),
+                "owner_type": own.get("type"),
+                "description": r.get("description"),
+                "homepage": (r.get("homepage") or None),
+                "url": r.get("html_url"),
+                "clone_url": r.get("clone_url"),
+                "language": r.get("language"),
+                "topics": r.get("topics") or [],
+                "license": lic.get("spdx_id") or lic.get("name"),
+                "default_branch": r.get("default_branch"),
+                "stars": stars,
+                "stars_formatted": _gh_fmt_count(stars),
+                "watching": watching,
+                "watching_formatted": _gh_fmt_count(watching),
+                "forks": forks,
+                "forks_formatted": _gh_fmt_count(forks),
+                "open_issues": int(r.get("open_issues_count") or 0),
+                "size_kb": int(r.get("size") or 0),
+                "is_fork": bool(r.get("fork")),
+                "is_archived": bool(r.get("archived")),
+                "is_template": bool(r.get("is_template")),
+                "visibility": r.get("visibility"),
+                "created_at": r.get("created_at"),
+                "updated_at": r.get("updated_at"),
+                "pushed_at": r.get("pushed_at"),
+            }
+            return clean, dt, None
+        except Exception as e:
+            return None, round((time.time() - t0) * 1000, 1), f"github upstream error: {e}"
+
+    # ---- Mode 2: User profile lookup + advanced stats + true watching on top repo ----
+    username = raw_term
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", username):
+        return None, 0.0, "invalid github username"
     try:
         r_user = sess.get(f"https://api.github.com/users/{urllib.parse.quote(username)}", headers=headers, timeout=(6, 12))
         if r_user.status_code == 404:
@@ -3680,36 +3767,101 @@ def github_lookup(ep, term):
             return None, round((time.time() - t0) * 1000, 1), f"upstream HTTP {r_user.status_code}"
         u = r_user.json()
         repos = []
+        orgs = []
         try:
             r_repos = sess.get(
                 f"https://api.github.com/users/{urllib.parse.quote(username)}/repos?sort=updated&per_page=100",
                 headers=headers, timeout=(6, 12)
             )
             if r_repos.status_code == 200 and isinstance(r_repos.json(), list):
-                repos = r_repos.json()
+                repos = [x for x in r_repos.json() if isinstance(x, dict)]
         except Exception:
             repos = []
-        total_stars = sum(int(r.get("stargazers_count") or 0) for r in repos if isinstance(r, dict))
-        total_forks = sum(int(r.get("forks_count") or 0) for r in repos if isinstance(r, dict))
+        try:
+            r_orgs = sess.get(
+                f"https://api.github.com/users/{urllib.parse.quote(username)}/orgs?per_page=10",
+                headers=headers, timeout=(6, 8)
+            )
+            if r_orgs.status_code == 200 and isinstance(r_orgs.json(), list):
+                orgs = [{"login": o.get("login"), "avatar_url": o.get("avatar_url")} for o in r_orgs.json() if isinstance(o, dict)]
+        except Exception:
+            orgs = []
+
+        total_stars = sum(int(r.get("stargazers_count") or 0) for r in repos)
+        total_forks = sum(int(r.get("forks_count") or 0) for r in repos)
+        total_open_issues = sum(int(r.get("open_issues_count") or 0) for r in repos)
+        total_size_kb = sum(int(r.get("size") or 0) for r in repos)
+
+        # True `watching` (subscribers_count) for top repo (avoid N+1 rate-limit burn)
+        sorted_by_stars = sorted(repos, key=lambda r: int(r.get("stargazers_count") or 0), reverse=True)
+        top_watchers = {}
+        for tr in sorted_by_stars[:3]:
+            fn = tr.get("full_name")
+            if not fn:
+                continue
+            try:
+                rr = sess.get(f"https://api.github.com/repos/{fn}", headers=headers, timeout=(5, 8))
+                if rr.status_code == 200:
+                    top_watchers[fn] = int(rr.json().get("subscribers_count") or 0)
+            except Exception:
+                pass
+        total_watching_top = sum(top_watchers.values())
+
         lang_counts = {}
         for r in repos:
-            lang = r.get("language") if isinstance(r, dict) else None
+            lang = r.get("language")
             if lang:
                 lang_counts[lang] = lang_counts.get(lang, 0) + 1
-        top_languages = [k for k, _ in sorted(lang_counts.items(), key=lambda x: -x[1])[:5]]
-        recent_repos = [
-            {
+        lang_total = sum(lang_counts.values()) or 1
+        top_languages = [k for k, _ in sorted(lang_counts.items(), key=lambda x: -x[1])[:6]]
+        language_breakdown = [
+            {"language": k, "repos": v, "percent": round(v * 100.0 / lang_total, 1)}
+            for k, v in sorted(lang_counts.items(), key=lambda x: -x[1])[:6]
+        ]
+
+        def _fmt_repo(r):
+            stars = int(r.get("stargazers_count") or 0)
+            forks = int(r.get("forks_count") or 0)
+            fn = r.get("full_name") or ""
+            lic = r.get("license") or {}
+            d = {
                 "name": r.get("name"),
+                "full_name": fn,
                 "description": r.get("description"),
                 "language": r.get("language"),
-                "stars": int(r.get("stargazers_count") or 0),
-                "forks": int(r.get("forks_count") or 0),
+                "stars": stars,
+                "stars_formatted": _gh_fmt_count(stars),
+                "forks": forks,
+                "forks_formatted": _gh_fmt_count(forks),
+                "open_issues": int(r.get("open_issues_count") or 0),
+                "topics": r.get("topics") or [],
+                "license": lic.get("spdx_id") or lic.get("name"),
+                "default_branch": r.get("default_branch"),
+                "is_fork": bool(r.get("fork")),
+                "is_archived": bool(r.get("archived")),
+                "pushed_at": r.get("pushed_at"),
                 "url": r.get("html_url"),
             }
-            for r in repos[:5] if isinstance(r, dict)
-        ]
+            if fn in top_watchers:
+                d["watching"] = top_watchers[fn]
+                d["watching_formatted"] = _gh_fmt_count(top_watchers[fn])
+            return d
+
+        top_repos = [_fmt_repo(r) for r in sorted_by_stars[:5]]
+        recent_repos = [_fmt_repo(r) for r in repos[:5]]
+
+        account_age_days = None
+        if u.get("created_at"):
+            try:
+                from datetime import datetime, timezone
+                c_dt = datetime.fromisoformat(u["created_at"].replace("Z", "+00:00"))
+                account_age_days = (datetime.now(timezone.utc) - c_dt).days
+            except Exception:
+                pass
+
         dt = round((time.time() - t0) * 1000, 1)
         clean = {
+            "kind": "user",
             "username": u.get("login"),
             "id": u.get("id"),
             "type": u.get("type"),
@@ -3719,17 +3871,35 @@ def github_lookup(ep, term):
             "profile_url": u.get("html_url"),
             "company": u.get("company"),
             "location": u.get("location"),
+            "email": u.get("email"),
             "blog": (u.get("blog") or None),
             "twitter": u.get("twitter_username"),
-            "followers": u.get("followers"),
-            "following": u.get("following"),
-            "public_repos": u.get("public_repos"),
-            "public_gists": u.get("public_gists"),
+            "hireable": u.get("hireable"),
+            "site_admin": bool(u.get("site_admin")),
+            "account_age_days": account_age_days,
+            "stats": {
+                "stars": total_stars,
+                "stars_formatted": _gh_fmt_count(total_stars),
+                "watching": total_watching_top,
+                "watching_formatted": _gh_fmt_count(total_watching_top),
+                "forks": total_forks,
+                "forks_formatted": _gh_fmt_count(total_forks),
+                "open_issues": total_open_issues,
+                "total_size_kb": total_size_kb,
+                "followers": u.get("followers"),
+                "following": u.get("following"),
+                "public_repos": u.get("public_repos"),
+                "public_gists": u.get("public_gists"),
+            },
             "total_stars": total_stars,
+            "total_watching": total_watching_top,
             "total_forks": total_forks,
             "top_languages": top_languages,
+            "language_breakdown": language_breakdown,
+            "organizations": orgs,
             "created_at": u.get("created_at"),
             "updated_at": u.get("updated_at"),
+            "top_repos": top_repos,
             "recent_repos": recent_repos,
         }
         return clean, dt, None
@@ -3872,8 +4042,9 @@ def serve_api(slug):
             term = _iu
 
     # ---- upstream (L1 memo -> L2 db cache -> live fetch)
-    ttl = 0 if slug in ("jwt", "visit", "guild") else cache_ttl_minutes()
-    ck = slug + "|" + term
+    _ghrepo_ck = (request.args.get("repo") or "").strip() if slug == "github" else ""
+    ttl = 0 if (slug in ("jwt", "visit", "guild") or _ghrepo_ck) else cache_ttl_minutes()
+    ck = slug + "|" + (term + "|" + _ghrepo_ck if _ghrepo_ck else term)
     cached_payload = memcache_get(ck) if ttl > 0 else None
     if cached_payload is not None:
         is_cached = True
@@ -3896,7 +4067,8 @@ def serve_api(slug):
         _greg = (request.args.get("region") or "IND").strip().upper()
         payload, dt, err = guild_lookup(ep, term, _greg)
     elif slug == "github":
-        payload, dt, err = github_lookup(ep, term)
+        _ghrepo = (request.args.get("repo") or "").strip()
+        payload, dt, err = github_lookup(ep, term, _ghrepo)
     elif slug == "jwt":
         _juid, _jpwd = _parse_jwt_creds(term)
         term = _juid or "invalid"  # never log raw guest password
