@@ -1,0 +1,115 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: #fff; background: #100b20; color-scheme: dark;
+  font: 15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+.scene {
+  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  background: radial-gradient(ellipse at 80% 20%,#793e92,transparent 55%),
+    radial-gradient(ellipse at 10% 80%,#4947a1,transparent 60%),#110c20;
+}
+.lens-defs { position:absolute; pointer-events:none; }
+.bg-video, .bg-overlay { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.bg-overlay { background:linear-gradient(#0c061d52,#0804126b); }
+.glow-1, .glow-2 { position:absolute; width:75vmax; aspect-ratio:1; }
+.glow-1 { top:-35%; left:-25%; background:radial-gradient(#546aff38,transparent 66%); }
+.glow-2 { bottom:-38%; right:-25%; background:radial-gradient(#e06ee342,transparent 65%); }
+.login-container {
+  position:relative; min-height:100vh; min-height:100svh; display:grid; place-items:center;
+  padding:max(62px,env(safe-area-inset-top)) 16px max(62px,env(safe-area-inset-bottom));
+}
+.login-card {
+  --radius:40px;
+  position:relative; width:min(436px,100%); min-width:0; padding:35px 38px 29px;
+  border-radius:var(--radius); border:1px solid #ffffff60;
+  background:linear-gradient(140deg,#ffffff22,transparent 48%,#ffffff0d),#221934d9;
+  box-shadow:0 22px 60px #07001154,inset 0 2px 3px #ffffff50,inset 0 -2px 3px #ffffff40;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .login-card { background-color:#180f30a6; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+}
+.refracting .scene { filter:url(#login-lens); }
+.refracting .login-card {
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  background:linear-gradient(125deg,#fff2,transparent 36%,#fff1),
+    radial-gradient(ellipse closest-side,#09052099,#10092270 90%,#10092242);
+}
+.login-card::before, .seal::before {
+  content:""; position:absolute; inset:-1px; border-radius:inherit; padding:1.5px;
+  pointer-events:none; background:linear-gradient(132deg,#fff,transparent 26%,#fff3 43%,transparent 66%,#fff9);
+  -webkit-mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+}
+.login-card::after {
+  content:"";position:absolute;inset:2px;border-radius:calc(var(--radius) - 2px);
+  box-shadow:inset 3px 5px 10px #ffffff16,inset -4px -5px 12px #ffffff1a;pointer-events:none;
+}
+button,input { font:inherit; color:inherit; }
+button { cursor:pointer; border:0; }
+button, .seal { display:flex; align-items:center; justify-content:center; }
+button svg, .seal svg { width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round; }
+.motion {
+  position:fixed; top:max(12px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right)); z-index:2;
+  width:44px;height:44px;background:#170d2780;border-radius:50%;border:1px solid #ffffff60;
+}
+[hidden] {display:none!important}
+.motion svg {stroke-width:2.6;width:18px}
+.seal {
+  position:relative; margin:auto; width:68px;height:68px;border-radius:23px;
+  background:linear-gradient(145deg,#fffcff60,#ffffff0d 54%,#eedaff42);
+  box-shadow:inset 0 2px 5px #fffa,inset 0 -3px 7px #f9defe55,0 9px 24px #10012040;
+}
+.seal svg {width:34px;height:34px}
+h1 {text-align:center;font-size:clamp(30px,6vw,37px);font-weight:350;letter-spacing:-.045em;margin:12px 0 24px}
+h1 span {font-weight:730; font-style:italic}
+h1,label,.footer-nav {text-shadow:0 1px 5px #0f0324bb}
+form,.input-group {display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.input-group {gap:7px}
+label {font-size:14px;font-weight:600;padding-left:4px}
+.input-wrapper {position:relative}
+input {
+  width:100%;min-width:0;min-height:54px; padding:13px 16px;
+  background:#0d07266b;border-radius:17px;border:1px solid #ffffff5e;font-size:16px;
+  box-shadow:inset 0 2px 5px #10042330,0 1px 1px #ffffff20;
+}
+input::placeholder {color:#e2dcf1;opacity:1}
+#passwordInput {padding-right:54px}
+#passwordInput::-ms-reveal {display:none}
+@media (scripting:none) {
+  .eye-btn {display:none}
+  #passwordInput::-ms-reveal {display:block}
+  .bg-video {display:none}
+}
+input:-webkit-autofill { -webkit-text-fill-color:white; caret-color:white; box-shadow:inset 0 0 0 100px #312544; }
+input:autofill { color:white; caret-color:white; box-shadow:inset 0 0 0 100px #312544; }
+.eye-btn {position:absolute;right:6px;top:50%;transform:translateY(-50%);height:44px;width:44px;border-radius:14px;background:none}
+.eye-btn:hover {background:#fff2}
+.submit-btn {
+  gap:10px;border-radius:18px;background:linear-gradient(175deg,white,#ede8ff);color:#211933;
+  min-height:55px;font-size:17px;font-weight:650;margin-top:7px;box-shadow:inset 0 2px white,0 8px 20px #12042a35;
+}
+.submit-btn:hover {background:white}
+.submit-btn:active {transform:scale(.985)}
+.footer-nav {text-align:center;font-size:13px; margin-top:22px}
+.footer-nav p {margin:0}
+a {color:white;font-weight:600;text-underline-offset:3px}
+input:focus,:focus-visible {outline:3px solid #e5e1ff;outline-offset:3px}
+.alert-box {display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;padding:12px;margin:0 0 16px;border-radius:15px;color:#fff1f3;font-size:14px;border:1px solid #ffabb99c;background:#590d25cc}
+.alert-box svg {width:18px;height:18px;flex:none}
+@media(max-width:480px),(max-height:680px){
+  .login-card {--radius:32px;padding:26px 22px 24px}
+  .seal {width:54px;height:54px;border-radius:18px}
+  h1 {margin:9px 0 18px}
+  form {gap:14px}
+}
+@media(max-height:590px),(max-width:520px){
+  .motion {position:absolute}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  .login-card,.refracting .login-card {background:#161127;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .login-card::before,.login-card::after,.seal::before {display:none}
+  .submit-btn,.eye-btn {border:1px solid currentColor}
+}
+@supports not (mask-composite:exclude) {
+  .login-card::before,.seal::before {display:none}
+}
